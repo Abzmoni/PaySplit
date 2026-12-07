@@ -3,10 +3,16 @@ import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, get, patch, post } from '../api/client';
 import { useMe, useMeta } from '../api/session';
-import { Alert, Button, Card, Loading, SelectField, StatusBadge, TextField } from '../components/ui';
+import { Alert, Button, Card, Loading, PageHeader, SelectField, StatusBadge, TextField } from '../components/ui';
 import { KYC_LABEL } from '../lib/format';
 
-const STEPS = ['Profile', 'Identity', 'Liveness', 'Salary date'];
+const STEPS = ['Profile Basics', 'Identity Verification', 'Biometrics Liveness', 'Salary Date'];
+const STEP_HINT = [
+  'We’ll use this number for verification and messages about your account.',
+  'Your BVN or NIN confirms who you are. We never store the full number.',
+  'A quick selfie proves it’s really you and matches your ID photo.',
+  'Tell us when you’re usually paid so we can remind you before payday.',
+];
 
 export function ordinal(n: number) {
   const s = ['th', 'st', 'nd', 'rd'];
@@ -24,21 +30,35 @@ export function OnboardingPage() {
   const step = manualStep ?? autoStep;
 
   return (
-    <div className="page" style={{ maxWidth: 760 }}>
-      <h1>Set up your account</h1>
-      <p className="muted mt-1">Verification is required by law before money can move. You can still set up wallets, beneficiaries and draft rules meanwhile.</p>
-      <ol className="stepper mt-3" aria-label="Setup progress">
-        {STEPS.map((s, i) => (
-          <li key={s} className={i < step ? 'done' : i === step ? 'current' : ''} aria-current={i === step ? 'step' : undefined}>
-            <div className="bar" />
-            <span className="lbl">{i + 1}. {s}{i < step ? ' ✓' : ''}</span>
-          </li>
-        ))}
-      </ol>
-      {step === 0 && <ProfileStep onDone={() => { setManualStep(null); kyc.refetch(); }} />}
-      {step === 1 && <IdentityStep kyc={k} onDone={() => kyc.refetch()} />}
-      {step === 2 && <LivenessStep kyc={k} onDone={() => kyc.refetch()} />}
-      {step === 3 && <SalaryDateStep />}
+    <div className="page">
+      <PageHeader title="Complete KYC" />
+      <div className="kyc">
+        <aside className="kyc-aside">
+          <div className="doc" aria-hidden>🪪</div>
+          <ol className="kyc-steps" aria-label="Setup progress">
+            {STEPS.map((s, i) => (
+              <li key={s} className={i < step ? 'done' : i === step ? 'current' : ''} aria-current={i === step ? 'step' : undefined}>
+                <span className="ck" aria-hidden>✓</span>
+                <span>{s}</span>
+              </li>
+            ))}
+          </ol>
+          <p className="small" style={{ maxWidth: 260 }}>{STEP_HINT[step]}</p>
+          <p className="tiny muted" style={{ maxWidth: 260 }}>Verification is required by law before money can move. You can still set up wallets, beneficiaries and draft rules meanwhile.</p>
+        </aside>
+        <div className="kyc-main">
+          <div className="kyc-nav">
+            <button className="link-btn" style={{ color: 'var(--muted)' }} disabled={step === 0} onClick={() => setManualStep(Math.max(0, step - 1))}>‹ Previous</button>
+            {step < autoStep && <button className="link-btn" onClick={() => setManualStep(null)}>Skip step ›</button>}
+          </div>
+          <div className="kyc-body">
+            {step === 0 && <ProfileStep onDone={() => { setManualStep(null); kyc.refetch(); }} />}
+            {step === 1 && <IdentityStep kyc={k} onDone={() => kyc.refetch()} />}
+            {step === 2 && <LivenessStep kyc={k} onDone={() => kyc.refetch()} />}
+            {step === 3 && <SalaryDateStep />}
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
@@ -54,7 +74,7 @@ function ProfileStep({ onDone }: { onDone: () => void }) {
   const [busy, setBusy] = useState(false);
   const countryInfo = meta?.countries.find((c) => c.code === country);
   return (
-    <Card title="Your country and phone">
+    <Card title="Profile Basics">
       <form
         className="form"
         onSubmit={async (e) => {

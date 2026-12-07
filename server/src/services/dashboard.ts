@@ -33,7 +33,9 @@ export async function dashboard(ctx: Ctx, userId: string) {
   const trend = await ctx.db.query<any>(
     `SELECT r.pay_cycle,
             COALESCE(SUM(t.amount) FILTER (WHERE t.type='salary_credit' AND t.status='success'),0)::bigint AS received,
-            COALESCE(SUM(t.amount) FILTER (WHERE t.type IN ('wallet_allocation','beneficiary_transfer') AND t.status='success'),0)::bigint AS allocated
+            COALESCE(SUM(t.amount) FILTER (WHERE t.type IN ('wallet_allocation','beneficiary_transfer') AND t.status='success'),0)::bigint AS allocated,
+            COALESCE(SUM(t.amount) FILTER (WHERE t.type='wallet_allocation' AND t.status='success'),0)::bigint AS to_wallets,
+            COALESCE(SUM(t.amount) FILTER (WHERE t.type='beneficiary_transfer' AND t.status='success'),0)::bigint AS to_beneficiaries
        FROM salary_receipts r JOIN transactions t ON t.salary_receipt_id = r.id
       WHERE r.user_id = $1 GROUP BY r.pay_cycle ORDER BY r.pay_cycle DESC LIMIT 6`,
     [userId],
@@ -85,7 +87,8 @@ export async function dashboard(ctx: Ctx, userId: string) {
     },
     lastExecution: lastExec.rows[0] ?? null,
     runNowAvailable: unsplit.rows[0].n > 0 && user.kyc_status === 'approved',
-    trend: trend.rows.reverse().map((r) => ({ cycle: r.pay_cycle, received: r.received, allocated: r.allocated })),
+    trend: trend.rows.reverse().map((r) => ({ cycle: r.pay_cycle, received: r.received, allocated: r.allocated, toWallets: r.to_wallets, toBeneficiaries: r.to_beneficiaries })),
+    activeRuleCount: activeRules.rows[0].n,
     recentTransactions: recent.rows.map(txDto),
   };
 }

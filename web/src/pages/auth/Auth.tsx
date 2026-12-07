@@ -3,30 +3,37 @@ import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { ApiError, post } from '../../api/client';
 import { useMe, useMeta } from '../../api/session';
-import { Alert, Button, TextField, fieldErrors } from '../../components/ui';
+import { Alert, Button, Icon, TextField, fieldErrors } from '../../components/ui';
 import { BrandMark } from '../../layouts/AppLayout';
 
 export function AuthLayout({ children }: { children: ReactNode }) {
   return (
     <div className="auth">
-      <aside className="auth-aside">
-        <div className="brand"><BrandMark /> PaySplit</div>
-        <div>
-          <h2>Your salary, split the way you planned. Automatically.</h2>
+      <header className="auth-top">
+        <Link to="/login" className="brand"><BrandMark /> Paysplit</Link>
+        <nav className="links" aria-label="Account">
+          <Link to="/login">Login →</Link>
+          <Link to="/register" className="btn btn-primary btn-sm">Get Started →</Link>
+        </nav>
+      </header>
+      <main className="auth-main" id="main">
+        <div className="auth-pitch">
+          <h2>We automate salary partitions that ignite financial clarity.</h2>
           <p>Set rules once. Every payday PaySplit moves money to savings and sends it to the people you support, with a record of every naira.</p>
           <div className="auth-preview" aria-hidden>
-            <div className="small" style={{ color: '#b9c8da', marginBottom: 6 }}>Salary received · ₦600,000</div>
+            <div className="small" style={{ color: '#9aa6b5', marginBottom: 6 }}>Salary received · ₦600,000</div>
             <div className="line"><span>Tithe · 10%</span><span>₦60,000</span></div>
             <div className="line"><span>Mum</span><span>₦100,000</span></div>
             <div className="line"><span>Brother</span><span>₦50,000</span></div>
             <div className="line"><span>Savings wallet</span><span>₦200,000</span></div>
             <div className="line" style={{ fontWeight: 600 }}><span>Left in salary account</span><span>₦190,000</span></div>
           </div>
+          <p className="tiny" style={{ color: '#6b7685', marginTop: 18 }}>Sandbox build · no real money moves</p>
         </div>
-        <p className="small" style={{ color: '#8ea3bb' }}>Sandbox build · no real money moves</p>
-      </aside>
-      <main className="auth-main" id="main">
-        <div className="auth-card">{children}</div>
+        <div className="auth-card">
+          <div className="auth-logo"><BrandMark size={56} color="#0a0a0a" /></div>
+          {children}
+        </div>
       </main>
     </div>
   );
@@ -36,9 +43,9 @@ function PasswordField({ label, value, onChange, error, autoComplete, hint }: { 
   const [show, setShow] = useState(false);
   return (
     <div style={{ position: 'relative' }}>
-      <TextField label={label} type={show ? 'text' : 'password'} value={value} onChange={(e) => onChange(e.target.value)} error={error} autoComplete={autoComplete} hint={hint} required />
-      <button type="button" className="link-btn small" style={{ position: 'absolute', right: 0, top: 0 }} onClick={() => setShow((s) => !s)} aria-pressed={show}>
-        {show ? 'Hide' : 'Show'}
+      <TextField label={label} type={show ? 'text' : 'password'} value={value} onChange={(e) => onChange(e.target.value)} error={error} autoComplete={autoComplete} hint={hint} placeholder="••••••" required style={{ paddingRight: 48 }} />
+      <button type="button" className="act-btn" style={{ position: 'absolute', right: 10, top: 34 }} onClick={() => setShow((s) => !s)} aria-pressed={show} aria-label={show ? 'Hide password' : 'Show password'}>
+        <Icon name={show ? 'eye-off' : 'eye'} size={20} />
       </button>
     </div>
   );
@@ -74,15 +81,16 @@ export function LoginPage() {
   const fe = fieldErrors(error);
   return (
     <AuthLayout>
-      <h1>Welcome back</h1>
-      <p>Sign in to manage your salary splits.</p>
+      <h1>Welcome back!</h1>
+      <p>Please enter your details, to log in to your account</p>
       <form className="form" onSubmit={submit} noValidate>
         {error && !error.fields && <Alert tone="danger">{error.message}</Alert>}
-        <TextField label="Email address" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} error={fe.email} required />
+        <TextField label="Email" type="email" autoComplete="email" placeholder="Enter your email" value={email} onChange={(e) => setEmail(e.target.value)} error={fe.email} required />
         <PasswordField label="Password" value={password} onChange={setPassword} autoComplete="current-password" error={fe.password} />
-        <div className="right small"><Link to="/forgot-password">Forgot password?</Link></div>
-        <Button type="submit" loading={busy} block>Sign in</Button>
-        <p className="small muted" style={{ textAlign: 'center' }}>New to PaySplit? <Link to="/register">Create an account</Link></p>
+        <div className="right"><Link to="/forgot-password" style={{ fontWeight: 500 }}>Forgot password</Link></div>
+        <div className="divider" />
+        <Button type="submit" loading={busy} block className="btn-lg">Confirm</Button>
+        <p className="foot">Don’t have an account? <Link to="/register">Create One</Link></p>
       </form>
     </AuthLayout>
   );
@@ -149,7 +157,7 @@ export function RegisterPage() {
           ))}
         </ul>
         <PasswordField label="Confirm password" value={form.confirmPassword} onChange={(v) => setForm((f) => ({ ...f, confirmPassword: v }))} autoComplete="new-password" error={mismatch ? 'Passwords do not match' : fe.confirmPassword} />
-        <Button type="submit" loading={busy} block disabled={mismatch || checks.some((c) => !c.ok)}>Create account</Button>
+        <Button type="submit" loading={busy} block className="btn-lg" disabled={mismatch || checks.some((c) => !c.ok)}>Create account</Button>
         <p className="small muted" style={{ textAlign: 'center' }}>Already have an account? <Link to="/login">Sign in</Link></p>
         {meta && <span className="sr-only">{meta.passwordRules}</span>}
       </form>
@@ -269,7 +277,7 @@ export function ForgotPasswordPage({ admin }: { admin?: boolean }) {
         >
           {error && <Alert tone="danger">{error}</Alert>}
           <TextField label="Email address" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-          <Button type="submit" loading={busy} block>Send reset link</Button>
+          <Button type="submit" loading={busy} block className="btn-lg">Send reset link</Button>
         </form>
       )}
       <p className="small muted mt-3"><Link to={admin ? '/admin/login' : '/login'}>Back to sign in</Link></p>
@@ -309,7 +317,7 @@ export function ResetPasswordPage({ admin }: { admin?: boolean }) {
         {error && <Alert tone="danger">{error.message}</Alert>}
         <PasswordField label="New password" value={password} onChange={setPassword} autoComplete="new-password" hint="At least 10 characters, with upper and lower case letters and a number." />
         <PasswordField label="Confirm new password" value={confirm} onChange={setConfirm} autoComplete="new-password" error={confirm && confirm !== password ? 'Passwords do not match' : undefined} />
-        <Button type="submit" loading={busy} disabled={!token || !password || password !== confirm} block>Update password</Button>
+        <Button type="submit" loading={busy} disabled={!token || !password || password !== confirm} block className="btn-lg">Update password</Button>
       </form>
     </AuthLayout>
   );

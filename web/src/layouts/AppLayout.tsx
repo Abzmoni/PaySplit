@@ -1,17 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { get, post } from '../api/client';
 import { useMe, useMeta } from '../api/session';
 import { dateTime } from '../lib/format';
-import { Loading } from '../components/ui';
+import { Icon, Loading, PageHeadSlot } from '../components/ui';
 
-export function BrandMark({ size = 32 }: { size?: number }) {
+/** The PaySplit mark: a rounded tile split by a diagonal slash. */
+export function BrandMark({ size = 28, color = '#2c9cf0' }: { size?: number; color?: string }) {
   return (
     <svg className="brand-mark" width={size} height={size} viewBox="0 0 32 32" aria-hidden>
-      <rect width="32" height="32" rx="9" fill="#1a85dc" />
-      <path d="M9 23V9h7.5a4.5 4.5 0 0 1 0 9H9" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M17.5 23H24" stroke="#bfe0fb" strokeWidth="3" strokeLinecap="round" />
+      <path d="M11 3h10l8 8v10l-8 8H11l-8-8V11Z" fill={color} transform="rotate(22.5 16 16)" />
+      <path d="M25 4 7 28" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" />
+      <path d="M27.5 1.5 25 4M7 28l-2.5 3" stroke={color} strokeWidth="2.6" strokeLinecap="round" />
     </svg>
   );
 }
@@ -36,7 +37,7 @@ function Notifications() {
   return (
     <div ref={ref} style={{ position: 'relative' }}>
       <button className="icon-btn" aria-label={`Notifications${unread ? `, ${unread} unread` : ''}`} aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.7 21a2 2 0 0 1-3.4 0" /></svg>
+        <Icon name="bell" size={17} />
         {unread > 0 && <span className="dot">{unread > 9 ? '9+' : unread}</span>}
       </button>
       {open && (
@@ -107,7 +108,8 @@ function ProfileMenu() {
               </div>
             )}
           </div>
-          <Link role="menuitem" to="/settings" onClick={() => setOpen(false)}>Settings</Link>
+          <Link role="menuitem" to="/settings" onClick={() => setOpen(false)}>Profile &amp; Setting</Link>
+          <Link role="menuitem" to="/splits" onClick={() => setOpen(false)}>Split history</Link>
           <Link role="menuitem" to="/notifications" onClick={() => setOpen(false)}>Notifications</Link>
           <button role="menuitem" className="item" onClick={logout}>Sign out</button>
         </div>
@@ -126,18 +128,18 @@ export function SandboxBanner() {
 }
 
 const NAV = [
-  { to: '/dashboard', label: 'Dashboard' },
-  { to: '/rules', label: 'Split rules' },
-  { to: '/splits', label: 'Split history' },
-  { to: '/wallets', label: 'Wallets' },
-  { to: '/beneficiaries', label: 'Beneficiaries' },
-  { to: '/transactions', label: 'Transactions' },
+  { to: '/dashboard', label: 'Dashboard', match: ['/dashboard', '/onboarding'] },
+  { to: '/transactions', label: 'Transactions', match: ['/transactions'] },
+  { to: '/wallets', label: 'Destination', match: ['/wallets', '/beneficiaries'] },
+  { to: '/rules', label: 'Split Rules', match: ['/rules', '/splits'] },
 ];
 
 export function AppLayout() {
   const { data: me, isLoading } = useMe();
   const loc = useLocation();
   const [navOpen, setNavOpen] = useState(false);
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const nav = useNavigate();
   useEffect(() => setNavOpen(false), [loc.pathname]);
   if (isLoading) return <div className="center-screen"><Loading /></div>;
   if (!me) return <Navigate to={`/login?next=${encodeURIComponent(loc.pathname)}`} replace />;
@@ -148,19 +150,26 @@ export function AppLayout() {
       <SandboxBanner />
       <header className="topbar">
         <div className="topbar-inner">
-          <button className="icon-btn mobile-nav-toggle" aria-label="Menu" aria-expanded={navOpen} onClick={() => setNavOpen((o) => !o)}>☰</button>
-          <Link to="/dashboard" className="brand"><BrandMark /> PaySplit</Link>
+          <button className="icon-btn mobile-nav-toggle" aria-label="Menu" aria-expanded={navOpen} onClick={() => setNavOpen((o) => !o)}><Icon name="menu" size={17} /></button>
+          <Link to="/dashboard" className="brand"><BrandMark /> Paysplit</Link>
           <nav className={`nav ${navOpen ? 'open' : ''}`} aria-label="Main">
-            {NAV.map((n) => <NavLink key={n.to} to={n.to}>{n.label}</NavLink>)}
+            {NAV.map((n) => {
+              const active = n.match.some((m) => loc.pathname.startsWith(m));
+              return <Link key={n.to} to={n.to} className={active ? 'active' : ''} aria-current={active ? 'page' : undefined}>{n.label}</Link>;
+            })}
           </nav>
           <div className="topbar-actions">
+            <button className="icon-btn" aria-label="Search transactions" onClick={() => nav('/transactions?focus=search')}><Icon name="search" size={17} /></button>
             <Notifications />
             <ProfileMenu />
           </div>
         </div>
       </header>
       <main id="main" tabIndex={-1}>
-        <Outlet />
+        <div className="page-head-slot" ref={setSlot} />
+        <PageHeadSlot.Provider value={slot}>
+          <Outlet />
+        </PageHeadSlot.Provider>
       </main>
     </>
   );

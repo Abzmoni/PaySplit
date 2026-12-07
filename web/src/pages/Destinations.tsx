@@ -3,22 +3,35 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, del, get, newIdempotencyKey, patch, post } from '../api/client';
 import { useMe, useMeta } from '../api/session';
-import { Alert, Button, Card, Empty, ErrorState, Loading, Modal, PageHeader, Progress, SelectField, StatusBadge, TextField, fieldErrors, useToast } from '../components/ui';
-import { TxList } from '../components/shared';
+import { Alert, Button, Card, Empty, ErrorState, Icon, Loading, Modal, PageHeader, Progress, SearchBox, Segmented, SelectField, StatusBadge, TextField, fieldErrors, useToast } from '../components/ui';
+import { TxTable } from '../components/shared';
 import { allocationLabel, date, fromKobo, money, titleCase, toKobo } from '../lib/format';
 
 const WALLET_ICON: Record<string, string> = { savings: '🏦', emergency: '🛟', rent: '🏠', bills: '🧾', education: '🎓', travel: '✈️', investment: '📈', other: '💼' };
 
 // ------------------------------------------------------------------ wallets
 
+export function DestTabs({ active }: { active: 'wallet' | 'beneficiary' }) {
+  return (
+    <nav className="segmented" aria-label="Destination type">
+      <Link to="/wallets" className={active === 'wallet' ? 'active' : ''} aria-current={active === 'wallet' ? 'page' : undefined}>Wallet</Link>
+      <Link to="/beneficiaries" className={active === 'beneficiary' ? 'active' : ''} aria-current={active === 'beneficiary' ? 'page' : undefined}>Beneficiary</Link>
+    </nav>
+  );
+}
+
 export function WalletsPage() {
   const [params, setParams] = useSearchParams();
+  const { data: me } = useMe();
   const { data, isLoading, error, refetch } = useQuery({ queryKey: ['wallets'], queryFn: () => get('/wallets') });
   const open = params.get('new') === '1';
-  const total = (data ?? []).reduce((s: number, w: any) => s + w.balance, 0);
   return (
     <div className="page">
-      <PageHeader title="Wallets" subtitle={`Purpose-based pots inside PaySplit. ${data ? `Total ${money(total)}.` : ''}`} actions={<Button onClick={() => setParams({ new: '1' })}>+ New wallet</Button>} />
+      <PageHeader title="Destinations" />
+      <div className="row-between wrap">
+        <DestTabs active="wallet" />
+        <Button onClick={() => setParams({ new: '1' })}><Icon name="plus" size={15} /> Create Wallet</Button>
+      </div>
       {isLoading && <Card><Loading /></Card>}
       {error && <ErrorState error={error} onRetry={refetch} />}
       {data && data.length === 0 && (
@@ -27,30 +40,51 @@ export function WalletsPage() {
       {data && data.length > 0 && (
         <div className="grid grid-3">
           {data.map((w: any, i: number) => (
-            <Link key={w.id} to={`/wallets/${w.id}`} className="card dest-card">
+            <article key={w.id} className={`wallet-card tone-${i % 5}`}>
               <div className="row-between">
-                <span className={`tx-icon tone-${i % 5}`} aria-hidden>{WALLET_ICON[w.category]}</span>
-                {w.rule ? <StatusBadge status={w.rule.status} label={`Rule ${w.rule.status}`} /> : <span className="badge badge-neutral plain">No rule</span>}
+                <div className="row" style={{ gap: 10 }}>
+                  <span className={`w-ico ico-${i % 5}`} aria-hidden>{WALLET_ICON[w.category]}</span>
+                  <div>
+                    <div style={{ fontWeight: 500 }}>{w.name}</div>
+                    <div className="tiny muted">{titleCase(w.category)}</div>
+                  </div>
+                </div>
+                {w.rule ? <StatusBadge status={w.rule.status} label={`Rule ${w.rule.status}`} /> : <span className="badge badge-neutral">No rule</span>}
               </div>
-              <div>
-                <h3>{w.name}</h3>
-                <span className="small muted">{titleCase(w.category)}</span>
-              </div>
-              <div className="stat-value" style={{ fontSize: 22 }}>{money(w.balance)}</div>
+              <div className="amount">{money(w.balance).replace(/\.00$/, '')}</div>
               {w.targetAmount ? (
-                <div className="stack" style={{ gap: 6 }}>
+                <div className="stack" style={{ gap: 8 }}>
+                  <div className="row-between small"><span className="muted">Target: <strong style={{ color: 'var(--text)', fontWeight: 600 }}>{money(w.targetAmount).replace(/\.00$/, '')}</strong></span><span className="strong">{Math.round(w.targetProgress * 100)}%</span></div>
                   <Progress value={w.targetProgress} label={`${w.name} progress to target`} />
-                  <span className="tiny muted">{Math.round(w.targetProgress * 100)}% of {money(w.targetAmount)} target</span>
                 </div>
               ) : (
                 <span className="tiny muted">No target set</span>
               )}
-            </Link>
+              <div className="foot"><span>Created: {date(w.createdAt)}</span><Link to={`/wallets/${w.id}`}>View wallet <Icon name="arrow-right" size={13} /></Link></div>
+            </article>
           ))}
         </div>
       )}
+      {data && data.length > 0 && me?.kycStatus === 'approved' && <WalletActivity />}
       <WalletForm open={open} onClose={() => setParams({})} />
     </div>
+  );
+}
+
+function WalletActivity() {
+  const [filter, setFilter] = useState<'all' | 'in' | 'out'>('all');
+  const type = filter === 'in' ? 'wallet_allocation' : filter === 'out' ? 'wallet_to_salary' : '';
+  const { data } = useQuery({ queryKey: ['transactions', 'wallet-activity', type], queryFn: () => get(`/transactions?pageSize=${type ? 10 : 30}${type ? `&type=${type}` : ''}`) });
+  const items = (data?.items ?? []).filter((t: any) => t.type === 'wallet_allocation' || t.type === 'wallet_to_salary').slice(0, 10);
+  return (
+    <Card>
+      <div className="toolbar">
+        <h2>All Wallet Activity</h2>
+        <Segmented label="Filter wallet activity" value={filter} onChange={setFilter} options={[{ value: 'all', label: 'All' }, { value: 'in', label: 'Money in' }, { value: 'out', label: 'Money out' }]} />
+      </div>
+      <TxTable items={items} empty={<div className="inset small muted">No wallet activity yet. Allocations from your split rules will appear here.</div>} />
+      <div className="table-foot"><span>Showing {items.length} activity entries</span><Link to="/transactions?type=wallet_allocation">View all <Icon name="chevron-right" size={12} /></Link></div>
+    </Card>
   );
 }
 
@@ -122,6 +156,7 @@ export function WalletDetailPage() {
   const [edit, setEdit] = useState(false);
   const [move, setMove] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [filter, setFilter] = useState<'all' | 'in' | 'out'>('all');
   const remove = useMutation({
     mutationFn: () => del(`/wallets/${id}`),
     onSuccess: () => { qc.invalidateQueries(); toast('Wallet removed', 'success'); nav('/wallets'); },
@@ -129,48 +164,47 @@ export function WalletDetailPage() {
   if (isLoading) return <div className="page"><Card><Loading /></Card></div>;
   if (error || !w) return <div className="page"><ErrorState error={error} onRetry={refetch} /></div>;
   const verified = me?.kycStatus === 'approved';
+  const activity = (w.recentActivity as any[]).filter((t) => (filter === 'all' ? true : filter === 'in' ? t.type === 'wallet_allocation' : t.type === 'wallet_to_salary'));
   return (
     <div className="page">
       <PageHeader
-        back={{ to: '/wallets', label: 'Wallets' }}
-        title={`${WALLET_ICON[w.category]} ${w.name}`}
+        back={{ to: '/wallets', label: 'Destinations' }}
+        title={w.name}
         subtitle={`${titleCase(w.category)}${w.description ? ` · ${w.description}` : ''}`}
         actions={
           <>
-            <Button variant="secondary" onClick={() => setEdit(true)}>Edit</Button>
-            <Button variant="secondary" onClick={() => setMove(true)} disabled={!verified || w.balance === 0} title={!verified ? 'Verify your identity first' : undefined}>Move to salary account</Button>
             <Button variant="ghost" onClick={() => setConfirmDelete(true)}>Remove</Button>
+            <Button variant="secondary" onClick={() => setEdit(true)}><Icon name="edit" size={15} /> Edit Wallet</Button>
+            <Button onClick={() => setMove(true)} disabled={!verified || w.balance === 0} title={!verified ? 'Verify your identity first' : 'Move money back to your salary account'}>Move</Button>
           </>
         }
       />
-      <div className="grid grid-main">
-        <div className="stack">
-          <div className="grid grid-3">
-            <Card><div className="stat"><span className="stat-label">Available balance</span><span className="stat-value">{money(w.balance)}</span></div></Card>
-            <Card><div className="stat"><span className="stat-label">Total allocated in</span><span className="stat-value" style={{ fontSize: 20 }}>{money(w.totalAllocated)}</span></div></Card>
-            <Card><div className="stat"><span className="stat-label">Moved to salary account</span><span className="stat-value" style={{ fontSize: 20 }}>{money(w.totalMovedToSalary)}</span></div></Card>
+      <div className="grid grid-4">
+        <div className="stat-card"><span className="lbl">Available Balance</span><span className="val">{money(w.balance)}</span></div>
+        <div className="stat-card"><span className="lbl">Total Allocated</span><span className="val">{money(w.totalAllocated)}</span><span className="sub">Cumulative salary split</span></div>
+        <div className="stat-card"><span className="lbl">Total Moved back</span><span className="val">{money(w.totalMovedToSalary)}</span><span className="sub">To your salary account</span></div>
+        <div className="stat-card">
+          <span className="lbl">Goal Progress {w.targetAmount ? <span className="strong">{Math.round(w.targetProgress * 100)}%</span> : null}</span>
+          {w.targetAmount ? (
+            <>
+              <span className="val">{money(w.targetAmount).replace(/\.00$/, '')}</span>
+              <div className="mt-1"><Progress value={w.targetProgress} label="Progress to target" /></div>
+            </>
+          ) : (
+            <span className="sub mt-2">No target set. <button className="link-btn small" onClick={() => setEdit(true)}>Add a target</button></span>
+          )}
+        </div>
+      </div>
+      <div className="grid grid-side">
+        <LinkedRuleCard rule={w.rule} destinationType="wallet" destinationId={w.id} />
+        <Card>
+          <div className="toolbar">
+            <h2>Wallet Transaction History</h2>
+            <Segmented label="Filter wallet history" value={filter} onChange={setFilter} options={[{ value: 'all', label: 'All' }, { value: 'in', label: 'Allocated' }, { value: 'out', label: 'Moved' }]} />
           </div>
-          <Card title="Recent activity" action={<Link to={`/transactions?walletId=${w.id}`}>Full history</Link>}>
-            <TxList items={w.recentActivity} empty={<p className="muted small">No activity yet. Allocations from your split rule will appear here.</p>} />
-          </Card>
-        </div>
-        <div className="stack">
-          <Card title="Target">
-            {w.targetAmount ? (
-              <div className="stack" style={{ gap: 8 }}>
-                <div className="row-between"><span className="strong">{Math.round(w.targetProgress * 100)}%</span><span className="small muted">{money(w.balance)} of {money(w.targetAmount)}</span></div>
-                <Progress value={w.targetProgress} label="Progress to target" />
-                <p className="tiny muted">Targets are informational. They don’t lock funds or change how splits run.</p>
-              </div>
-            ) : (
-              <div className="stack" style={{ gap: 8 }}>
-                <p className="small muted">No target set.</p>
-                <Button variant="secondary" size="sm" onClick={() => setEdit(true)}>Add a target</Button>
-              </div>
-            )}
-          </Card>
-          <LinkedRuleCard rule={w.rule} destinationType="wallet" destinationId={w.id} />
-        </div>
+          <TxTable items={activity} showRef={false} empty={<div className="inset small muted">No activity yet. Allocations from your split rule will appear here.</div>} />
+          <div className="table-foot"><span>Showing {activity.length} entries</span><Link to={`/transactions?walletId=${w.id}`}>Full history <Icon name="chevron-right" size={12} /></Link></div>
+        </Card>
       </div>
       <WalletForm open={edit} onClose={() => setEdit(false)} wallet={w} />
       <MoveToSalary open={move} onClose={() => setMove(false)} wallet={w} />
@@ -230,15 +264,17 @@ function MoveToSalary({ open, onClose, wallet }: { open: boolean; onClose: () =>
 
 export function LinkedRuleCard({ rule, destinationType, destinationId }: { rule: any; destinationType: 'wallet' | 'beneficiary'; destinationId: string }) {
   return (
-    <Card title="Split rule" action={rule ? <Link to={`/rules/${rule.id}`}>Open</Link> : undefined}>
+    <Card title="Linked Rule" action={rule ? <Link to={`/rules/${rule.id}`}>Open <Icon name="chevron-right" size={12} /></Link> : undefined}>
       {rule ? (
-        <div className="stack" style={{ gap: 8 }}>
-          <div className="row-between"><span className="strong">{rule.name}</span><StatusBadge status={rule.status} /></div>
-          <div className="small muted">{allocationLabel(rule)} · Priority {rule.priority}</div>
-          <Link className="btn btn-secondary btn-sm" to={`/rules/${rule.id}/edit`}>Reconfigure rule</Link>
+        <div className="inset stack" style={{ gap: 10 }}>
+          <div className="row-between"><span className="small muted">Allocation Method &amp; Value</span><StatusBadge status={rule.status} /></div>
+          <div className="strong" style={{ fontSize: 16 }}>{allocationLabel(rule)}</div>
+          <div className="tiny muted">{rule.name} · Priority {rule.priority}</div>
+          <Link className="btn btn-outline btn-sm btn-block" to={`/rules/${rule.id}/edit`}><Icon name="refresh" size={14} /> Reconfigure Rule</Link>
+          {rule.updatedAt && <span className="tiny muted">Last Modified: {date(rule.updatedAt)}</span>}
         </div>
       ) : (
-        <div className="stack" style={{ gap: 8 }}>
+        <div className="inset stack" style={{ gap: 10 }}>
           <p className="small muted">No rule yet. Add one to send part of each salary here automatically.</p>
           <Link className="btn btn-primary btn-sm" to={`/rules/new?destinationType=${destinationType}&destinationId=${destinationId}`}>Create split rule</Link>
         </div>
@@ -251,33 +287,55 @@ export function LinkedRuleCard({ rule, destinationType, destinationId }: { rule:
 
 export function BeneficiariesPage() {
   const [params, setParams] = useSearchParams();
+  const nav = useNavigate();
   const { data, isLoading, error, refetch } = useQuery({ queryKey: ['beneficiaries'], queryFn: () => get('/beneficiaries') });
+  const [q, setQ] = useState('');
+  const [filter, setFilter] = useState<'all' | 'active' | 'paused'>('all');
+  const rows = (data ?? []).filter((b: any) => (filter === 'all' ? true : b.rule?.status === filter)).filter((b: any) => !q || `${b.name} ${b.accountName} ${b.bankName}`.toLowerCase().includes(q.toLowerCase()));
   return (
     <div className="page">
-      <PageHeader title="Beneficiaries" subtitle="People and businesses you pay from your salary." actions={<Button onClick={() => setParams({ new: '1' })}>+ Add beneficiary</Button>} />
+      <PageHeader title="Destinations" />
+      <div className="row-between wrap">
+        <DestTabs active="beneficiary" />
+        <Button onClick={() => setParams({ new: '1' })}><Icon name="plus" size={15} /> Add beneficiary</Button>
+      </div>
       {isLoading && <Card><Loading /></Card>}
       {error && <ErrorState error={error} onRetry={refetch} />}
       {data && data.length === 0 && (
         <Card><Empty icon="👥" title="No beneficiaries saved" action={<Button onClick={() => setParams({ new: '1' })}>Add a beneficiary</Button>}>Save the bank details of family, your landlord or anyone you pay regularly. Adding someone never sends money by itself.</Empty></Card>
       )}
       {data && data.length > 0 && (
-        <Card flush>
+        <Card>
+          <div className="toolbar">
+            <h2>All Beneficiary</h2>
+            <div className="tools">
+              <SearchBox value={q} onChange={setQ} label="Search beneficiaries" />
+              <Segmented label="Filter by rule status" value={filter} onChange={setFilter} options={[{ value: 'all', label: 'All' }, { value: 'active', label: 'Active' }, { value: 'paused', label: 'Paused' }]} />
+            </div>
+          </div>
           <div className="table-wrap">
             <table className="table">
-              <thead><tr><th>Name</th><th>Category</th><th>Bank</th><th>Account</th><th>Split rule</th></tr></thead>
+              <thead><tr><th className="chk"><input type="checkbox" aria-label="Select all" /></th><th>Recipient / Entity</th><th>Bank Name</th><th>Account Number</th><th>Category</th><th>Split rule</th><th className="right">Action</th></tr></thead>
               <tbody>
-                {data.map((b: any) => (
-                  <tr key={b.id}>
-                    <td><Link to={`/beneficiaries/${b.id}`} className="strong">{b.name}</Link><div className="tiny muted">{b.accountName}</div></td>
-                    <td>{titleCase(b.category)}</td>
+                {rows.map((b: any) => (
+                  <tr key={b.id} className="clickable" onClick={() => nav(`/beneficiaries/${b.id}`)}>
+                    <td className="chk" onClick={(e) => e.stopPropagation()}><input type="checkbox" aria-label={`Select ${b.name}`} /></td>
+                    <td><Link to={`/beneficiaries/${b.id}`} style={{ color: 'var(--text)' }} onClick={(e) => e.stopPropagation()}>{b.name}</Link><div className="tiny muted">{b.accountName}</div></td>
                     <td>{b.bankName}</td>
-                    <td className="mono">{b.accountNumberMasked}</td>
-                    <td>{b.rule ? <span className="small">{allocationLabel(b.rule)} <StatusBadge status={b.rule.status} /></span> : <span className="muted small">None</span>}</td>
+                    <td>{b.accountNumberMasked.replace(/^\*+/, '*****')}</td>
+                    <td><span className="pill">{titleCase(b.category)}</span></td>
+                    <td>{b.rule ? <span className="row" style={{ gap: 6 }}><span className="strong">{allocationLabel(b.rule)}</span><StatusBadge status={b.rule.status} /></span> : <span className="muted">None</span>}</td>
+                    <td className="right nowrap" onClick={(e) => e.stopPropagation()}>
+                      <Link className="act-btn" to={`/beneficiaries/${b.id}`} aria-label={`View ${b.name}`}><Icon name="eye" /></Link>
+                      <Link className="act-btn" to={`/beneficiaries/${b.id}?edit=1`} aria-label={`Edit ${b.name}`}><Icon name="edit" /></Link>
+                      <Link className="act-btn del" to={`/beneficiaries/${b.id}?remove=1`} aria-label={`Remove ${b.name}`}><Icon name="trash" /></Link>
+                    </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
+          <div className="table-foot"><span>Showing {rows.length} of {data.length} beneficiaries</span></div>
         </Card>
       )}
       <BeneficiaryForm open={params.get('new') === '1'} onClose={() => setParams({})} />
@@ -376,32 +434,43 @@ export function BeneficiaryDetailPage() {
   const qc = useQueryClient();
   const nav = useNavigate();
   const toast = useToast();
+  const [params, setParams] = useSearchParams();
   const { data: b, isLoading, error, refetch } = useQuery({ queryKey: ['beneficiary', id], queryFn: () => get(`/beneficiaries/${id}`) });
-  const [edit, setEdit] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const edit = params.get('edit') === '1';
+  const confirmDelete = params.get('remove') === '1';
+  const setEdit = (v: boolean) => setParams(v ? { edit: '1' } : {});
+  const setConfirmDelete = (v: boolean) => setParams(v ? { remove: '1' } : {});
   const remove = useMutation({ mutationFn: () => del(`/beneficiaries/${id}`), onSuccess: () => { qc.invalidateQueries(); toast('Beneficiary removed', 'success'); nav('/beneficiaries'); } });
   if (isLoading) return <div className="page"><Card><Loading /></Card></div>;
   if (error || !b) return <div className="page"><ErrorState error={error} onRetry={refetch} /></div>;
   return (
     <div className="page">
-      <PageHeader back={{ to: '/beneficiaries', label: 'Beneficiaries' }} title={b.name} subtitle={titleCase(b.category)} actions={<><Button variant="secondary" onClick={() => setEdit(true)}>Edit</Button><Button variant="ghost" onClick={() => setConfirmDelete(true)}>Remove</Button></>} />
-      <div className="grid grid-main">
+      <PageHeader back={{ to: '/beneficiaries', label: 'Destinations' }} title={b.name} actions={<><Button variant="ghost" onClick={() => setConfirmDelete(true)}>Remove</Button><Button variant="secondary" onClick={() => setEdit(true)}><Icon name="edit" size={15} /> Edit</Button></>} />
+      <div className="grid grid-side">
         <div className="stack">
-          <Card title="Payment details">
-            <dl className="dl">
-              <dt>Account name</dt><dd>{b.accountName} {b.accountNameVerified && <StatusBadge status="success" label="Verified" />}</dd>
-              <dt>Bank</dt><dd>{b.bankName}</dd>
-              <dt>Account number</dt><dd className="mono">{b.accountNumberMasked}</dd>
-              <dt>Narration</dt><dd>{b.narration ?? '—'}</dd>
-              <dt>Added</dt><dd>{date(b.createdAt)}</dd>
-              <dt>Total sent</dt><dd>{money(b.totalSent)}</dd>
-            </dl>
+          <Card className="card-blue">
+            <div className="row-between"><span>Total Allocated</span><Icon name="chevron-right" className="chev" /></div>
+            <div className="stat-value mt-3" style={{ fontSize: 30 }}>{money(b.totalSent).replace(/\.00$/, '')}</div>
+            <div className="small muted">Cumulative salary split</div>
           </Card>
-          <Card title="Transfers" action={<Link to={`/transactions?beneficiaryId=${b.id}`}>Full history</Link>}>
-            <TxList items={b.recentTransfers} empty={<p className="muted small">No transfers yet.</p>} />
-          </Card>
+          <LinkedRuleCard rule={b.rule} destinationType="beneficiary" destinationId={b.id} />
+          <div className="inset stack" style={{ gap: 12 }}>
+            <div className="row-between" style={{ alignItems: 'flex-start' }}>
+              <div className="kv"><span className="k">Account Number:</span><span className="big-number">{b.accountNumberMasked}</span></div>
+              {b.accountNameVerified && <StatusBadge status="success" label="Verified" />}
+            </div>
+            <div className="kv"><span className="k">Account Name:</span><span className="v">{b.accountName}</span></div>
+            <div className="kv"><span className="k">Bank Name:</span><span className="v">{b.bankName}</span></div>
+            <div className="kv"><span className="k">Category:</span><span className="v">{titleCase(b.category)}</span></div>
+            <div className="kv"><span className="k">Narration:</span><span className="v">{b.narration ?? '—'}</span></div>
+            <div className="kv"><span className="k">Added:</span><span className="v">{date(b.createdAt)}</span></div>
+          </div>
         </div>
-        <LinkedRuleCard rule={b.rule} destinationType="beneficiary" destinationId={b.id} />
+        <Card>
+          <div className="toolbar"><h2>Transfer History</h2></div>
+          <TxTable items={b.recentTransfers} showRef={false} empty={<div className="inset small muted">No transfers yet.</div>} />
+          <div className="table-foot"><span>Showing {b.recentTransfers.length} transfers</span><Link to={`/transactions?beneficiaryId=${b.id}`}>Full history <Icon name="chevron-right" size={12} /></Link></div>
+        </Card>
       </div>
       <BeneficiaryForm open={edit} onClose={() => setEdit(false)} beneficiary={b} />
       <Modal title="Remove this beneficiary?" open={confirmDelete} onClose={() => setConfirmDelete(false)} footer={<><Button variant="secondary" onClick={() => setConfirmDelete(false)}>Cancel</Button><Button variant="danger" loading={remove.isPending} onClick={() => remove.mutate()}>Remove</Button></>}>

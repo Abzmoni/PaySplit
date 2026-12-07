@@ -1,9 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
 import { get, post, qs } from '../api/client';
-import { Alert, Button, Card, Empty, ErrorState, Loading, PageHeader, Pager, SelectField, StatusBadge, TextField } from '../components/ui';
-import { RunNowButton, SKIP_REASON, TxAmount, TxIcon } from '../components/shared';
+import { Alert, Button, Card, Empty, ErrorState, Icon, Loading, PageHeader, Pager, SearchBox, Segmented, SelectField, StatusBadge, TextField } from '../components/ui';
+import { RunNowButton, SKIP_REASON, TxAmount, TxTable } from '../components/shared';
 import { cycleLabel, dateTime, downloadUrl, money, pct, titleCase, TX_TYPE, EXEC_LABEL } from '../lib/format';
 
 // ------------------------------------------------------------------ split history
@@ -15,9 +15,9 @@ export function SplitsPage() {
   const dash = useQuery({ queryKey: ['dashboard'], queryFn: () => get('/dashboard') });
   return (
     <div className="page">
-      <PageHeader title="Split history" subtitle="Each time your rules ran against a salary payment." actions={dash.data?.runNowAvailable ? <RunNowButton /> : undefined} />
-      {dash.data?.runNowAvailable && <div style={{ marginBottom: 16 }}><Alert tone="info" title="Unsplit salary available">A salary payment hasn’t been split yet (for example a second payment this month). Use Run split now to review and split it.</Alert></div>}
-      <Card flush>
+      <PageHeader title="Split History" actions={dash.data?.runNowAvailable ? <RunNowButton /> : undefined} />
+      {dash.data?.runNowAvailable && <div><Alert tone="info" title="Unsplit salary available">A salary payment hasn’t been split yet (for example a second payment this month). Use Run split now to review and split it.</Alert></div>}
+      <Card>
         {isLoading && <div style={{ padding: 18 }}><Loading /></div>}
         {error && <ErrorState error={error} onRetry={refetch} />}
         {data?.items.length === 0 && <Empty icon="🧾" title="No splits yet">When salary arrives in your PaySplit account, your active rules run and the result shows up here.</Empty>}
@@ -61,12 +61,12 @@ export function SplitDetailPage({ admin }: { admin?: boolean }) {
   return (
     <div className="page">
       <PageHeader
-        back={admin ? undefined : { to: '/splits', label: 'Split history' }}
+        back={admin ? undefined : { to: '/splits', label: 'Split History' }}
         title={`Split of ${money(e.salaryAmount)}`}
         subtitle={<>{dateTime(e.createdAt)} · {e.trigger === 'automatic' ? 'Automatic' : e.trigger === 'manual' ? 'Run Now' : 'Admin test pay-in'} · <span className="mono">{e.reference}</span></>}
         actions={<StatusBadge status={e.status} label={EXEC_LABEL[e.status]} />}
       />
-      {e.status === 'pending' && <div style={{ marginBottom: 16 }}><Alert tone="info" title="Waiting for bank confirmation">Some transfers are still being confirmed. This page updates automatically.</Alert></div>}
+      {e.status === 'pending' && <div><Alert tone="info" title="Waiting for bank confirmation">Some transfers are still being confirmed. This page updates automatically.</Alert></div>}
       <div className="grid grid-4" style={{ marginBottom: 18 }}>
         <Card><div className="stat"><span className="stat-label">Salary used</span><span className="stat-value" style={{ fontSize: 20 }}>{money(e.available)}</span>{e.available < e.salaryAmount && <span className="stat-sub">of {money(e.salaryAmount)} received</span>}</div></Card>
         <Card><div className="stat"><span className="stat-label">To wallets</span><span className="stat-value" style={{ fontSize: 20 }}>{money(e.toWallets)}</span></div></Card>
@@ -105,60 +105,59 @@ export function SplitDetailPage({ admin }: { admin?: boolean }) {
 
 export function TransactionsPage() {
   const [params, setParams] = useSearchParams();
-  const nav = useNavigate();
   const f = Object.fromEntries(params.entries());
   const page = Number(f.page ?? 1);
-  const query = qs({ ...f, page, pageSize: 20 });
+  const { focus: _focus, ...apiFilters } = f;
+  const query = qs({ ...apiFilters, page, pageSize: 10 });
   const { data, isLoading, error, refetch } = useQuery({ queryKey: ['transactions', query], queryFn: () => get(`/transactions${query}`) });
+  const [more, setMore] = useState(Boolean(f.status || f.from || f.to));
   const set = (k: string, v: string) => {
     const next = new URLSearchParams(params);
     if (v) next.set(k, v);
     else next.delete(k);
     next.delete('page');
+    next.delete('focus');
     setParams(next);
   };
   const [search, setSearch] = useState(f.q ?? '');
+  const searchRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (f.focus === 'search') searchRef.current?.querySelector('input')?.focus(); }, [f.focus]);
+  const typeTab = f.type === 'wallet_allocation' ? 'wallet' : f.type === 'beneficiary_transfer' ? 'beneficiary' : f.type ? 'other' : 'all';
+  const filtered = Boolean(f.q || f.type || f.status || f.from || f.to || f.walletId || f.beneficiaryId);
   return (
     <div className="page">
-      <PageHeader title="Transactions" subtitle="Every movement of your salary, with its status and reference." />
-      <Card flush>
-        <div style={{ padding: '18px 18px 0' }}>
-          <form className="filters" role="search" onSubmit={(e) => { e.preventDefault(); set('q', search); }}>
-            <TextField label="Search" placeholder="Reference or description" value={search} onChange={(e) => setSearch(e.target.value)} />
+      <PageHeader title="Transactions" actions={<a href="#statements" className="btn btn-primary"><Icon name="download" size={15} /> Export Statement CSV</a>} />
+      <Card>
+        <div className="toolbar">
+          <h2>Transaction &amp; Splits History</h2>
+          <div className="tools">
+            <div ref={searchRef}><SearchBox value={search} onChange={setSearch} onSubmit={() => set('q', search)} label="Search by reference or description" /></div>
+            <Segmented
+              label="Filter by type"
+              value={typeTab as any}
+              onChange={(v: string) => set('type', v === 'wallet' ? 'wallet_allocation' : v === 'beneficiary' ? 'beneficiary_transfer' : '')}
+              options={[{ value: 'all', label: 'All' }, { value: 'wallet', label: 'Wallet' }, { value: 'beneficiary', label: 'Beneficiary' }]}
+            />
+            <Button variant="secondary" size="sm" onClick={() => setMore((m) => !m)} aria-expanded={more}>Filters</Button>
+          </div>
+        </div>
+        {more && (
+          <div className="filters inset">
             <SelectField label="Type" value={f.type ?? ''} onChange={(e) => set('type', e.target.value)} placeholder="All types" options={Object.entries(TX_TYPE).map(([v, l]) => ({ value: v, label: l }))} />
             <SelectField label="Status" value={f.status ?? ''} onChange={(e) => set('status', e.target.value)} placeholder="All statuses" options={['success', 'pending', 'retrying', 'failed', 'reversed'].map((s) => ({ value: s, label: titleCase(s) }))} />
             <TextField label="From" type="date" value={f.from ?? ''} onChange={(e) => set('from', e.target.value)} />
             <TextField label="To" type="date" value={f.to ?? ''} onChange={(e) => set('to', e.target.value)} />
-            <Button type="submit" variant="secondary">Apply</Button>
-            {params.toString() && <Button type="button" variant="ghost" onClick={() => { setSearch(''); setParams({}); }}>Clear</Button>}
-          </form>
-          {(f.walletId || f.beneficiaryId) && <p className="small muted" style={{ marginBottom: 12 }}>Filtered to one {f.walletId ? 'wallet' : 'beneficiary'}. <button className="link-btn" onClick={() => setParams({})}>Show all</button></p>}
-        </div>
-        {isLoading && <div style={{ padding: 18 }}><Loading /></div>}
+            {filtered && <Button type="button" variant="ghost" onClick={() => { setSearch(''); setParams({}); }}>Clear all</Button>}
+          </div>
+        )}
+        {(f.walletId || f.beneficiaryId) && <p className="small muted" style={{ marginBottom: 12 }}>Filtered to one {f.walletId ? 'wallet' : 'beneficiary'}. <button className="link-btn" onClick={() => setParams({})}>Show all</button></p>}
+        {isLoading && <div className="inset"><Loading /></div>}
         {error && <ErrorState error={error} onRetry={refetch} />}
-        {data?.items.length === 0 && <Empty icon="🔎" title={params.toString() ? 'No matching transactions' : 'No transactions yet'}>{params.toString() ? 'Try different filters.' : 'Salary payments and every allocation from them will be listed here.'}</Empty>}
+        {data?.items.length === 0 && <div className="inset"><Empty icon="🔎" title={filtered ? 'No matching transactions' : 'No transactions yet'}>{filtered ? 'Try different filters.' : 'Salary payments and every allocation from them will be listed here.'}</Empty></div>}
         {data?.items.length > 0 && (
           <>
-            <div className="table-wrap">
-              <table className="table">
-                <thead><tr><th>Description</th><th className="hide-sm">Reference</th><th className="hide-sm">From → To</th><th>Date</th><th className="right">Amount</th><th>Status</th></tr></thead>
-                <tbody>
-                  {data.items.map((t: any) => (
-                    <tr key={t.id} className="clickable" onClick={() => nav(`/transactions/${t.id}`)}>
-                      <td>
-                        <div className="row"><TxIcon type={t.type} /><div><Link to={`/transactions/${t.id}`} className="strong" style={{ color: 'var(--text)' }}>{t.description}</Link><div className="tiny muted">{TX_TYPE[t.type]}</div></div></div>
-                      </td>
-                      <td className="mono hide-sm">{t.reference}</td>
-                      <td className="small hide-sm">{t.source} → {t.destination}</td>
-                      <td className="small nowrap">{dateTime(t.createdAt)}</td>
-                      <td className="right nowrap"><TxAmount t={t} /></td>
-                      <td><StatusBadge status={t.status} /></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <Pager page={page} pageSize={20} total={data.total} onPage={(p) => { const n = new URLSearchParams(params); n.set('page', String(p)); setParams(n); }} />
+            <TxTable items={data.items} />
+            <Pager page={page} pageSize={10} total={data.total} noun="activity entries" onPage={(p) => { const n = new URLSearchParams(params); n.set('page', String(p)); setParams(n); }} />
           </>
         )}
       </Card>
@@ -174,7 +173,7 @@ function Statements() {
   const [to, setTo] = useState(today);
   const invalid = from > to;
   return (
-    <section id="statements" className="mt-3">
+    <section id="statements">
       <Card title="Download a statement">
         <div className="filters" style={{ marginBottom: 0 }}>
           <TextField label="From" type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} error={invalid ? 'Start must be before end' : undefined} />
@@ -194,17 +193,17 @@ export function TransactionDetailPage() {
   if (isLoading) return <div className="page"><Card><Loading /></Card></div>;
   if (error || !t) return <div className="page"><ErrorState error={error} onRetry={refetch} /></div>;
   return (
-    <div className="page" style={{ maxWidth: 900 }}>
+    <div className="page">
       <PageHeader
         back={{ to: '/transactions', label: 'Transactions' }}
         title={t.description}
         subtitle={TX_TYPE[t.type]}
         actions={t.receiptAvailable && <Button variant="secondary" onClick={() => downloadUrl(`/transactions/${t.id}/receipt.pdf`)}>Download receipt</Button>}
       />
-      {t.status === 'retrying' && <div style={{ marginBottom: 16 }}><Alert tone="warning" title="Confirming with the bank">The bank didn’t respond in time. We check the transfer’s real status before any retry, so it can never be paid twice.</Alert></div>}
-      {t.status === 'pending' && <div style={{ marginBottom: 16 }}><Alert tone="info" title="Awaiting confirmation">The funds are held for this transfer while the bank confirms it.</Alert></div>}
-      {t.status === 'failed' && <div style={{ marginBottom: 16 }}><Alert tone="danger" title="Transfer failed">{t.failureReason} The money was returned to your salary account.</Alert></div>}
-      {t.status === 'reversed' && <div style={{ marginBottom: 16 }}><Alert tone="warning" title="Transfer reversed">{t.failureReason ?? 'The bank reversed this transfer.'} The money was returned to your salary account.</Alert></div>}
+      {t.status === 'retrying' && <div><Alert tone="warning" title="Confirming with the bank">The bank didn’t respond in time. We check the transfer’s real status before any retry, so it can never be paid twice.</Alert></div>}
+      {t.status === 'pending' && <div><Alert tone="info" title="Awaiting confirmation">The funds are held for this transfer while the bank confirms it.</Alert></div>}
+      {t.status === 'failed' && <div><Alert tone="danger" title="Transfer failed">{t.failureReason} The money was returned to your salary account.</Alert></div>}
+      {t.status === 'reversed' && <div><Alert tone="warning" title="Transfer reversed">{t.failureReason ?? 'The bank reversed this transfer.'} The money was returned to your salary account.</Alert></div>}
       <div className="grid grid-main">
         <Card>
           <div className="row-between" style={{ marginBottom: 16 }}>
@@ -251,9 +250,9 @@ export function NotificationsPage() {
   const { data, isLoading, error, refetch } = useQuery({ queryKey: ['notifications', page, unread], queryFn: () => get(`/notifications?page=${page}&pageSize=20${unread ? '&unread=true' : ''}`) });
   const readAll = useMutation({ mutationFn: () => post('/notifications/read-all'), onSuccess: () => qc.invalidateQueries({ queryKey: ['notifications'] }) });
   return (
-    <div className="page" style={{ maxWidth: 860 }}>
+    <div className="page">
       <PageHeader title="Notifications" actions={<><Button variant="secondary" onClick={() => { setUnread((u) => !u); setPage(1); }}>{unread ? 'Show all' : 'Unread only'}</Button><Button variant="secondary" onClick={() => readAll.mutate()} disabled={!data?.unread}>Mark all read</Button></>} />
-      <Card flush>
+      <Card>
         {isLoading && <div style={{ padding: 18 }}><Loading /></div>}
         {error && <ErrorState error={error} onRetry={refetch} />}
         {data?.items.length === 0 && <Empty icon="🔔" title="Nothing here">We’ll notify you about salary, splits, transfers and security events.</Empty>}

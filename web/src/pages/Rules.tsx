@@ -3,95 +3,135 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, del, get, patch, post } from '../api/client';
 import { useMe } from '../api/session';
-import { Alert, Button, Card, Empty, ErrorState, Loading, Modal, PALETTE, PageHeader, SelectField, StatusBadge, TextField, useToast } from '../components/ui';
+import { Alert, Button, Card, Empty, ErrorState, Icon, Loading, Modal, PALETTE, PageHeader, SearchBox, Segmented, SelectField, StatusBadge, TextField, useToast } from '../components/ui';
 import { KycPrompt, RunNowButton, SKIP_REASON } from '../components/shared';
-import { allocationLabel, calendarDate, dateTime, fromKobo, money, pct, titleCase, toBp, toKobo, EXEC_LABEL } from '../lib/format';
+import { allocationLabel, calendarDate, dateTime, fromKobo, money, moneyShort, pct, titleCase, toBp, toKobo, EXEC_LABEL } from '../lib/format';
+
+const HATCH = (c: string) => `repeating-linear-gradient(135deg, ${c} 0 3px, rgba(255,255,255,.18) 3px 5px)`;
 
 export function RulesPage() {
   const [tab, setTab] = useState<'' | 'active' | 'paused' | 'draft'>('');
+  const [q, setQ] = useState('');
   const { data: me } = useMe();
+  const qc = useQueryClient();
+  const nav = useNavigate();
+  const toast = useToast();
   const rules = useQuery({ queryKey: ['rules', tab], queryFn: () => get(`/rules${tab ? `?status=${tab}` : ''}`) });
   const dash = useQuery({ queryKey: ['dashboard'], queryFn: () => get('/dashboard') });
   const [salary, setSalary] = useState('');
+  const [editing, setEditing] = useState(false);
   const expected = me?.expectedSalaryAmount;
   useEffect(() => { if (expected && !salary) setSalary(fromKobo(expected)); }, [expected, salary]);
   const amount = toKobo(salary || '600000') ?? 0;
   const preview = useQuery({ queryKey: ['rules-preview', amount, rules.data?.length], queryFn: () => post('/rules/preview', { amount }), enabled: amount > 0 });
+  const toggle = useMutation({
+    mutationFn: (r: any) => post(`/rules/${r.id}/${r.status === 'active' ? 'pause' : 'activate'}`),
+    onSuccess: (_d, r) => { qc.invalidateQueries(); toast(r.status === 'active' ? 'Rule paused' : 'Rule active', 'success'); },
+    onError: (e) => toast((e as Error).message, 'error'),
+  });
+  const p = preview.data;
+  const allocated = p ? p.salary - p.remaining : 0;
+  const share = p && p.salary > 0 ? Math.round((allocated / p.salary) * 100) : 0;
+  const byRule = new Map<string, any>((p?.allocations ?? []).map((a: any) => [a.ruleId, a]));
+  const list = (rules.data ?? []).filter((r: any) => !q || `${r.name} ${r.destinationName}`.toLowerCase().includes(q.toLowerCase()));
+  const colorOf = (i: number) => PALETTE[i % PALETTE.length];
 
   return (
     <div className="page">
       <PageHeader
-        title="Split rules"
-        subtitle="Your instructions for every salary. Rules run in priority order, 1 first."
-        actions={<>{dash.data?.runNowAvailable && <RunNowButton variant="secondary" />}<Link to="/rules/new" className="btn btn-primary">+ New rule</Link></>}
+        title="Split Rules"
+        actions={<>{dash.data?.runNowAvailable && <RunNowButton variant="secondary" />}<Link to="/splits" className="btn btn-secondary">Split history</Link><Link to="/rules/new" className="btn btn-primary"><Icon name="plus" size={15} /> Add New Rule</Link></>}
       />
-      {me && me.kycStatus !== 'approved' && <div className="mt-1" style={{ marginBottom: 18 }}><KycPrompt status={me.kycStatus} /></div>}
-      <div className="grid grid-main">
-        <Card flush>
-          <div style={{ padding: '14px 18px 0' }}>
-            <div className="tabs" role="tablist" aria-label="Filter rules">
-              {(['', 'active', 'paused', 'draft'] as const).map((t) => (
-                <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>{t ? titleCase(t) : 'All'}</button>
-              ))}
-            </div>
+      {me && me.kycStatus !== 'approved' && <KycPrompt status={me.kycStatus} />}
+
+      <section className="baseline" aria-label="Salary baseline">
+        <div className="row-between wrap" style={{ alignItems: 'flex-start' }}>
+          <div>
+            <div className="tiny muted">Monthly Salary Baseline</div>
+            {editing ? (
+              <form className="row mt-1" onSubmit={(e) => { e.preventDefault(); setEditing(false); }}>
+                <div className="input-group" style={{ width: 220 }}><span className="prefix" aria-hidden>₦</span><input className="input has-prefix" aria-label="Salary to preview" inputMode="decimal" value={salary} placeholder="600,000" onChange={(e) => setSalary(e.target.value)} autoFocus /></div>
+                <Button size="sm" type="submit">Done</Button>
+              </form>
+            ) : (
+              <div className="row" style={{ gap: 10 }}>
+                <span className="amount">{moneyShort(amount)}</span>
+                <button className="link-btn small" onClick={() => setEditing(true)}>Change</button>
+              </div>
+            )}
           </div>
-          {rules.isLoading && <div style={{ padding: 18 }}><Loading /></div>}
-          {rules.error && <ErrorState error={rules.error} onRetry={rules.refetch} />}
-          {rules.data?.length === 0 && (
+          <div className="row" style={{ gap: 28 }}>
+            <div className="right"><div className="tiny muted">Total Allocated</div><div className="strong" style={{ fontSize: 16 }}>{moneyShort(allocated)}</div></div>
+            <div className="right"><div className="tiny muted">Spend Account Remainder</div><div className="strong" style={{ fontSize: 16, color: 'var(--success-text)' }}>{moneyShort(p?.remaining ?? amount)}</div></div>
+          </div>
+        </div>
+        <div className="row-between small">
+          <span className="muted">Allocation Progress: <strong style={{ color: 'var(--text)' }}>{share}% of Salary</strong></span>
+          <span className="muted">{moneyShort(p?.remaining ?? amount)} unallocated</span>
+        </div>
+        <div className="alloc-bar" role="img" aria-label={p ? p.allocations.filter((a: any) => a.allocated > 0).map((a: any) => `${a.destinationName} ${money(a.allocated)}`).join(', ') : 'No allocations'}>
+          {p?.allocations.filter((a: any) => a.allocated > 0).map((a: any, i: number) => (
+            <span key={a.ruleId} style={{ width: `${(a.allocated / p.salary) * 100}%`, background: i % 3 === 2 ? HATCH(colorOf(i)) : colorOf(i) }} />
+          ))}
+        </div>
+        <div className="legend">
+          {p?.allocations.map((a: any, i: number) => <span key={a.ruleId}><i style={{ background: a.allocated > 0 ? colorOf(i) : '#cbd5e1' }} />{a.destinationName}{a.outcome === 'skip' ? ` (${SKIP_REASON[a.skipReason] ?? 'skipped'})` : ''}</span>)}
+          <span><i style={{ background: '#e5e7eb' }} />Spend Balance</span>
+        </div>
+        {dash.data?.expectedSalary ? (
+          <p className="tiny muted">Next split expected around {calendarDate(dash.data.expectedSalary.date)}. Rules run in priority order (1 first) once salary is confirmed in your account.</p>
+        ) : (
+          <p className="tiny muted">Set your expected salary day in <Link to="/settings">Profile &amp; Setting</Link> to see when your next split is due.</p>
+        )}
+      </section>
+
+      <Card>
+        <div className="toolbar">
+          <h2>All Salary Rules</h2>
+          <div className="tools">
+            <SearchBox value={q} onChange={setQ} label="Search rules" />
+            <Segmented label="Filter rules" value={tab} onChange={setTab} options={[{ value: '', label: 'All' }, { value: 'active', label: 'Active' }, { value: 'paused', label: 'Paused' }, { value: 'draft', label: 'Draft' }]} />
+          </div>
+        </div>
+        {rules.isLoading && <div className="inset"><Loading /></div>}
+        {rules.error && <ErrorState error={rules.error} onRetry={rules.refetch} />}
+        {rules.data?.length === 0 && (
+          <div className="inset">
             <Empty icon="⚖️" title={tab ? `No ${tab} rules` : 'No split rules yet'} action={!tab && <Link to="/rules/new" className="btn btn-primary">Create your first rule</Link>}>
               A rule sends a fixed amount or a percentage of each salary to one wallet or beneficiary.
             </Empty>
-          )}
-          {rules.data?.map((r: any) => (
-            <div className="rule-row" key={r.id}>
-              <span className="prio" aria-label={`Priority ${r.priority}`}>{r.priority}</span>
-              <div>
-                <Link to={`/rules/${r.id}`} className="strong">{r.name}</Link>
-                <div className="small muted">→ {r.destinationName} <span className="badge badge-neutral plain">{r.destinationType === 'wallet' ? 'Wallet' : 'Beneficiary'}</span></div>
-              </div>
-              <div className="strong">{allocationLabel(r)}</div>
-              <div>
-                <StatusBadge status={r.status} />
-                {r.blockedReason && <div className="tiny" style={{ color: 'var(--warning)' }}>{r.blockedReason}</div>}
-              </div>
-              <Link to={`/rules/${r.id}/edit`} className="btn btn-ghost btn-sm">Edit</Link>
-            </div>
-          ))}
-        </Card>
-
-        <div className="stack">
-          <Card title="Preview a payday">
-            <TextField label="If this salary arrives" prefix="₦" inputMode="decimal" value={salary} placeholder="600,000" onChange={(e) => setSalary(e.target.value)} hint="Uses your active rules only." />
-            {preview.data && preview.data.allocations.length > 0 && (
-              <div className="mt-2 stack" style={{ gap: 10 }}>
-                <div className="alloc-bar" role="img" aria-label="Allocation breakdown">
-                  {preview.data.allocations.filter((a: any) => a.allocated > 0).map((a: any, i: number) => (
-                    <span key={a.ruleId} style={{ width: `${(a.allocated / preview.data.salary) * 100}%`, background: PALETTE[i % PALETTE.length] }} />
-                  ))}
-                </div>
-                <ul className="list">
-                  {preview.data.allocations.map((a: any, i: number) => (
-                    <li className="list-item" key={a.ruleId} style={{ padding: '8px 0' }}>
-                      <i style={{ width: 10, height: 10, borderRadius: 3, background: a.outcome === 'allocate' ? PALETTE[i % PALETTE.length] : '#cbd5e1' }} aria-hidden />
-                      <span className="grow small">{a.ruleName} <span className="muted">→ {a.destinationName}</span>{a.outcome === 'skip' && <div className="tiny" style={{ color: 'var(--warning)' }}>{SKIP_REASON[a.skipReason]}</div>}</span>
-                      <span className="small strong">{money(a.allocated)}</span>
-                    </li>
-                  ))}
-                  <li className="list-item" style={{ padding: '8px 0' }}><span className="grow small strong">Stays in salary account</span><span className="small strong">{money(preview.data.remaining)}</span></li>
-                </ul>
-              </div>
-            )}
-            {preview.data && preview.data.allocations.length === 0 && <p className="small muted mt-2">Activate a rule to see a preview.</p>}
-          </Card>
-          <Card title="Next split">
-            {dash.data?.expectedSalary ? (
-              <p className="small">Expected around <strong>{calendarDate(dash.data.expectedSalary.date)}</strong>. Your rules run when salary is confirmed in your account, not on the date itself.</p>
-            ) : (
-              <p className="small muted">Set your expected salary day in <Link to="/settings">Settings</Link> to see when your next split is due.</p>
-            )}
-          </Card>
-        </div>
-      </div>
+          </div>
+        )}
+        {list.length > 0 && (
+          <div className="table-wrap">
+            <table className="table">
+              <thead><tr><th className="chk"><input type="checkbox" aria-label="Select all" /></th><th>Rule Name</th><th>Destination</th><th>Method</th><th>Priority</th><th>Status</th><th>Allocated This Month</th><th className="right">Action</th></tr></thead>
+              <tbody>
+                {list.map((r: any) => {
+                  const a = byRule.get(r.id);
+                  return (
+                    <tr key={r.id} className="clickable" onClick={() => nav(`/rules/${r.id}`)}>
+                      <td className="chk" onClick={(e) => e.stopPropagation()}><input type="checkbox" aria-label={`Select ${r.name}`} /></td>
+                      <td><Link to={`/rules/${r.id}`} style={{ color: 'var(--text)' }} onClick={(e) => e.stopPropagation()}>{r.name}</Link>{r.blockedReason && <div className="tiny" style={{ color: 'var(--warning)' }}>{r.blockedReason}</div>}</td>
+                      <td>{r.destinationName} <span className="muted">({r.destinationType === 'wallet' ? 'wallet' : 'beneficiary'})</span></td>
+                      <td className="nowrap">{r.method === 'fixed' ? money(r.fixedAmount).replace(/\.00$/, '') : pct(r.percentBp)}</td>
+                      <td><span className="prio" aria-label={`Priority ${r.priority}`}>{r.priority}</span></td>
+                      <td><StatusBadge status={r.status} /></td>
+                      <td className="strong nowrap">{a ? (a.outcome === 'allocate' ? money(a.allocated).replace(/\.00$/, '') : <span className="muted small">{SKIP_REASON[a.skipReason] ?? 'Skipped'}</span>) : <span className="muted">—</span>}</td>
+                      <td className="right nowrap" onClick={(e) => e.stopPropagation()}>
+                        {r.status !== 'draft' && <button className="act-btn" onClick={() => toggle.mutate(r)} aria-label={`${r.status === 'active' ? 'Pause' : 'Resume'} ${r.name}`} title={r.status === 'active' ? 'Pause' : 'Resume'}><Icon name={r.status === 'active' ? 'pause' : 'play'} /></button>}
+                        <Link className="act-btn" to={`/rules/${r.id}/edit`} aria-label={`Edit ${r.name}`}><Icon name="edit" /></Link>
+                        <Link className="act-btn del" to={`/rules/${r.id}?delete=1`} aria-label={`Delete ${r.name}`}><Icon name="trash" /></Link>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {rules.data && rules.data.length > 0 && <div className="table-foot"><span>Showing {list.length} of {rules.data.length} rules</span><span>Allocated amounts are a preview on {moneyShort(amount)}</span></div>}
+      </Card>
     </div>
   );
 }
@@ -164,11 +204,11 @@ export function RuleBuilderPage() {
 
   if (editing && existing.isLoading) return <div className="page"><Card><Loading /></Card></div>;
   return (
-    <div className="page" style={{ maxWidth: 760 }}>
-      <PageHeader back={{ to: editing ? `/rules/${id}` : '/rules', label: editing ? 'Rule' : 'Split rules' }} title={editing ? 'Reconfigure rule' : 'New split rule'} subtitle={step === 'form' ? 'Step 1 of 2 · Details' : 'Step 2 of 2 · Review'} />
+    <div className="page">
+      <PageHeader back={{ to: editing ? `/rules/${id}` : '/rules', label: 'Split Rules' }} title={editing ? 'Reconfigure rule' : 'New split rule'} subtitle={step === 'form' ? 'Step 1 of 2 · Details' : 'Step 2 of 2 · Review'} />
       {error && <div style={{ marginBottom: 16 }}><Alert tone="danger" title="Couldn’t save the rule">{error.message}{error.code === 'rule_exists' && error.details?.ruleId && <> <Link to={`/rules/${error.details.ruleId}/edit`}>Reconfigure the existing rule</Link>.</>}</Alert></div>}
       {step === 'form' ? (
-        <Card>
+        <Card className="narrow">
           <form className="form" onSubmit={(e) => { e.preventDefault(); if (complete) setStep('review'); }}>
             {!editing && (
               <>
@@ -213,7 +253,7 @@ export function RuleBuilderPage() {
           </form>
         </Card>
       ) : (
-        <Card title="Review your rule">
+        <Card title="Review your rule" className="narrow">
           <dl className="dl">
             <dt>Rule name</dt><dd>{form.name}</dd>
             <dt>Destination</dt><dd>{dest?.name ?? existing.data?.destinationName} <span className="muted">({form.destinationType === 'wallet' ? 'Wallet' : 'Beneficiary'}{dest?.category ? ` · ${titleCase(dest.category)}` : ''})</span></dd>
@@ -239,7 +279,9 @@ export function RuleDetailPage() {
   const qc = useQueryClient();
   const toast = useToast();
   const { data: r, isLoading, error, refetch } = useQuery({ queryKey: ['rule', id], queryFn: () => get(`/rules/${id}`) });
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [params, setParams] = useSearchParams();
+  const confirmDelete = params.get('delete') === '1';
+  const setConfirmDelete = (v: boolean) => setParams(v ? { delete: '1' } : {});
   const action = useMutation({
     mutationFn: (a: 'activate' | 'pause' | 'delete') => (a === 'delete' ? del(`/rules/${id}`) : post(`/rules/${id}/${a}`)),
     onSuccess: (_d, a) => {
@@ -255,7 +297,7 @@ export function RuleDetailPage() {
   return (
     <div className="page">
       <PageHeader
-        back={{ to: '/rules', label: 'Split rules' }}
+        back={{ to: '/rules', label: 'Split Rules' }}
         title={r.name}
         subtitle={<>Sends {allocationLabel(r)} to <Link to={destLink}>{r.destinationName}</Link></>}
         actions={

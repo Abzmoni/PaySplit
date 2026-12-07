@@ -14,6 +14,7 @@ export interface Me {
   expectedSalaryAmount: number | null;
   kycStatus: string;
   notificationPrefs: Record<string, boolean>;
+  createdAt: string;
 }
 
 /** Current user, or null when signed out. */

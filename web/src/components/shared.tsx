@@ -2,28 +2,67 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { get, newIdempotencyKey, post } from '../api/client';
-import { money, dateTime, TX_TYPE, cycleLabel } from '../lib/format';
-import { Alert, Button, Loading, Modal, StatusBadge, useToast } from './ui';
+import { money, dateTime, stamp, TX_TYPE, TX_CATEGORY, cycleLabel } from '../lib/format';
+import { Alert, Button, Icon, Loading, Modal, StatusBadge, useToast } from './ui';
 
-export function TxIcon({ type }: { type: string }) {
+export function TxIcon({ type, small }: { type: string; small?: boolean }) {
   const map: Record<string, [string, string]> = {
     salary_credit: ['tx-in', '↓'],
-    beneficiary_transfer: ['tx-out', '↑'],
+    beneficiary_transfer: ['tx-out', '↗'],
     wallet_allocation: ['tx-wallet', '◎'],
     wallet_to_salary: ['tx-move', '⇄'],
   };
   const [cls, ch] = map[type] ?? ['tx-move', '•'];
-  return <span className={`tx-icon ${cls}`} aria-hidden>{ch}</span>;
+  return <span className={`tx-icon ${small ? 'sm' : ''} ${cls}`} aria-hidden>{ch}</span>;
 }
 
 export function TxAmount({ t }: { t: { type: string; amount: number; status: string } }) {
-  const incoming = t.type === 'salary_credit';
+  const incoming = t.type === 'salary_credit' || t.type === 'wallet_to_salary';
   const struck = t.status === 'failed' || t.status === 'reversed';
+  const cls = incoming ? 'amount-in' : t.type === 'beneficiary_transfer' ? 'amount-out' : 'amount-wallet';
   return (
-    <span className={incoming ? 'amount-in' : 'amount-out'} style={struck ? { textDecoration: 'line-through', color: 'var(--muted)' } : undefined}>
-      {incoming ? '+' : t.type === 'beneficiary_transfer' ? '−' : ''}
+    <span className={cls} style={struck ? { textDecoration: 'line-through', color: 'var(--muted)' } : undefined}>
+      {incoming ? '+' : t.type === 'beneficiary_transfer' ? '-' : ''}
       {money(t.amount)}
     </span>
+  );
+}
+
+/** Transactions as the designs' table: reference, destination, category pill, date, status, amount. */
+export function TxTable({ items, empty, showRef = true }: { items: any[]; empty?: React.ReactNode; showRef?: boolean }) {
+  const nav = useNavigate();
+  if (!items.length) return <>{empty}</>;
+  return (
+    <div className="table-wrap">
+      <table className="table">
+        <thead>
+          <tr>
+            <th className="chk"><input type="checkbox" aria-label="Select all" /></th>
+            {showRef && <th className="hide-sm">Reference</th>}
+            <th>Destination / Rule</th>
+            <th>Category</th>
+            <th className="hide-sm">Date</th>
+            <th>Status</th>
+            <th>Amount</th>
+            <th aria-label="Open" />
+          </tr>
+        </thead>
+        <tbody>
+          {items.map((t) => (
+            <tr key={t.id} className="clickable" onClick={() => nav(`/transactions/${t.id}`)}>
+              <td className="chk" onClick={(e) => e.stopPropagation()}><input type="checkbox" aria-label={`Select ${t.description}`} /></td>
+              {showRef && <td className="hide-sm nowrap">{t.reference}</td>}
+              <td><div className="row" style={{ gap: 8 }}><TxIcon type={t.type} small /><Link to={`/transactions/${t.id}`} className="truncate" style={{ color: 'var(--text)', maxWidth: 210, display: 'block' }} onClick={(e) => e.stopPropagation()}>{t.description}</Link></div></td>
+              <td><span className="pill">{TX_CATEGORY[t.type] ?? t.type}</span></td>
+              <td className="hide-sm nowrap">{stamp(t.createdAt)}</td>
+              <td><StatusBadge status={t.status} /></td>
+              <td className="nowrap"><TxAmount t={t} /></td>
+              <td className="right"><Icon name="chevron-right" size={16} className="chev" /></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
