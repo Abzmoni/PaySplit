@@ -9,7 +9,7 @@ import { cycleLabel, greeting, money, moneyCompact, moneyShort, titleCase } from
 
 export const WALLET_ICON: Record<string, string> = { savings: '🏦', emergency: '🛟', rent: '🏠', bills: '🧾', education: '🎓', travel: '✈️', investment: '📈', other: '💼' };
 
-const BLUE = '#2c9cf0';
+const BLUE = '#238de0';
 const BLACK = '#0a0a0a';
 
 export function DashboardPage() {

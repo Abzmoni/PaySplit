@@ -88,6 +88,24 @@ ${acct.bankName}`} label="Copy" variant="ghost" />
   );
 }
 
+function TransferLimits() {
+  const { data: me } = useMe();
+  const { data: meta } = useMeta();
+  if (!me || !meta?.limits) return null;
+  const verified = me.kycStatus === 'approved';
+  const l = verified ? meta.limits.verified : meta.limits.unverified;
+  return (
+    <Card title="Transaction limits" action={<span className={`badge ${verified ? 'badge-success' : 'badge-warning'}`}>{verified ? 'Tier 2 · Verified' : 'Tier 1 · Unverified'}</span>}>
+      <dl className="dl">
+        <dt>Per beneficiary transfer</dt><dd>{verified ? moneyShort(l.maxPerTransfer) : 'Not available until verified'}</dd>
+        <dt>Transfers in any 24 hours</dt><dd>{verified ? moneyShort(l.dailyTransferLimit) : 'Not available until verified'}</dd>
+        <dt>Wallet allocations</dt><dd>No limit (money stays in PaySplit)</dd>
+      </dl>
+      <p className="tiny muted mt-2">A transfer rule over a limit is skipped for that payday, never part-paid, and the money stays in your salary account.</p>
+    </Card>
+  );
+}
+
 function ProfileSettings() {
   const { data: me } = useMe();
   const { data: meta } = useMeta();
@@ -117,6 +135,7 @@ function ProfileSettings() {
           <div><Button type="submit" loading={save.isPending}>Save changes</Button></div>
         </form>
       </Card>
+      <TransferLimits />
       <Card title="Identity verification">
         <div className="row-between">
           <span>Status</span>

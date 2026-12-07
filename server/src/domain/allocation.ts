@@ -11,6 +11,9 @@ import { assertMinor, percentOf } from '../lib/money.js';
  *  - Each rule is checked against what is left after earlier allocations.
  *    A rule that cannot be funded in full is SKIPPED, never part-paid, and
  *    evaluation continues with the next rule.
+ *  - Transfers to external beneficiaries also respect the user's tier limits
+ *    (a per-transfer cap and a remaining 24-hour budget). A rule over a limit
+ *    is skipped with 'limit_exceeded', again never part-paid.
  *  - Whatever is left stays in the salary account.
  *
  * Invariant: sum(allocated) + remaining === available, always.
@@ -24,9 +27,18 @@ export interface RuleInput {
   percentBp: number | null;
   priority: number;
   createdAt: Date | string;
+  /** True for external beneficiary transfers, which count against tier limits. */
+  external?: boolean;
 }
 
-export type SkipReason = 'insufficient_funds' | 'zero_amount';
+export type SkipReason = 'insufficient_funds' | 'zero_amount' | 'limit_exceeded';
+
+/** Tier limits for external transfers, in kobo. Omit for no limit. */
+export interface TransferLimits {
+  maxPerTransfer?: number;
+  /** What is left of the rolling 24-hour external transfer allowance. */
+  externalBudget?: number;
+}
 
 export interface PlannedAllocation {
   ruleId: string;
@@ -67,12 +79,14 @@ export function requestedAmount(rule: RuleInput, base: number): number {
  * @param base       the confirmed salary amount percentages are computed from
  * @param available  funds that may be distributed (<= base); usually equal to base
  */
-export function planAllocation(base: number, available: number, rules: RuleInput[]): AllocationPlan {
+export function planAllocation(base: number, available: number, rules: RuleInput[], limits: TransferLimits = {}): AllocationPlan {
   assertMinor(base, 'base');
   assertMinor(available, 'available');
   if (available > base) throw new Error('available funds cannot exceed the salary being split');
 
   let remaining = available;
+  let budget = limits.externalBudget ?? Number.POSITIVE_INFINITY;
+  const perTransfer = limits.maxPerTransfer ?? Number.POSITIVE_INFINITY;
   const allocations: PlannedAllocation[] = orderRules(rules).map((rule, i) => {
     const requested = requestedAmount(rule, base);
     const availableBefore = remaining;
@@ -82,6 +96,10 @@ export function planAllocation(base: number, available: number, rules: RuleInput
     if (requested > remaining) {
       return { ruleId: rule.id, seq: i + 1, requested, allocated: 0, availableBefore, outcome: 'skip', skipReason: 'insufficient_funds' };
     }
+    if (rule.external && (requested > perTransfer || requested > budget)) {
+      return { ruleId: rule.id, seq: i + 1, requested, allocated: 0, availableBefore, outcome: 'skip', skipReason: 'limit_exceeded' };
+    }
+    if (rule.external) budget -= requested;
     remaining -= requested;
     return { ruleId: rule.id, seq: i + 1, requested, allocated: requested, availableBefore, outcome: 'allocate' };
   });

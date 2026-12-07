@@ -1,5 +1,6 @@
 import type { Ctx } from '../context.js';
 import type { Queryable } from '../db/db.js';
+import { config } from '../lib/config.js';
 import { planAllocation, validateRuleSet, type RuleInput } from '../domain/allocation.js';
 import { AppError, badRequest, conflict, kycRequired, notFound } from '../lib/errors.js';
 import { audit, type Actor } from './audit.js';
@@ -20,6 +21,7 @@ export interface RuleInputDto {
 
 export const toRuleInput = (r: any): RuleInput => ({
   id: r.id,
+  external: r.destination_type === 'beneficiary' || r.destinationType === 'beneficiary',
   name: r.name,
   method: r.method,
   fixedAmount: r.fixed_amount,
@@ -204,7 +206,7 @@ export async function deleteRule(ctx: Ctx, actor: UserActor, id: string) {
 /** "What would happen if this salary arrived now?" using the active rules. */
 export async function previewRules(ctx: Ctx, userId: string, salary: number) {
   const rules = await listRules(ctx, userId, 'active');
-  const plan = planAllocation(salary, salary, rules.map((r) => ({ ...r, createdAt: r.createdAt })));
+  const plan = planAllocation(salary, salary, rules.map((r) => ({ ...r, createdAt: r.createdAt, external: r.destinationType === 'beneficiary' })), { maxPerTransfer: config.TIER2_MAX_TRANSFER, externalBudget: config.TIER2_DAILY_TRANSFER_LIMIT });
   return {
     salary,
     totalAllocated: plan.totalAllocated,

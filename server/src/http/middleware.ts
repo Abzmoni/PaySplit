@@ -5,6 +5,7 @@ import type { Ctx } from '../context.js';
 import { config, isProd } from '../lib/config.js';
 import { sha256 } from '../lib/crypto.js';
 import { AppError, forbidden, unauthorized } from '../lib/errors.js';
+import { captureError } from '../lib/errorTracking.js';
 import { logger } from '../lib/logger.js';
 import { sessionUser, type SessionUser } from '../services/auth.js';
 import type { Actor } from '../services/audit.js';
@@ -139,5 +140,6 @@ export function errorHandler(err: unknown, req: Request, res: Response, _next: N
     return;
   }
   logger.error({ err, path: req.path }, 'unhandled error');
+  captureError(err, { path: req.path, method: req.method });
   res.status(500).json({ error: { code: 'internal_error', message: 'Something went wrong on our side. Please try again.' } });
 }

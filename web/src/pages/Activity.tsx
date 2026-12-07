@@ -110,7 +110,9 @@ export function TransactionsPage() {
   const { focus: _focus, ...apiFilters } = f;
   const query = qs({ ...apiFilters, page, pageSize: 10 });
   const { data, isLoading, error, refetch } = useQuery({ queryKey: ['transactions', query], queryFn: () => get(`/transactions${query}`) });
-  const [more, setMore] = useState(Boolean(f.status || f.from || f.to));
+  const [more, setMore] = useState(Boolean(f.status || f.from || f.to || f.walletId || f.beneficiaryId));
+  const wallets = useQuery({ queryKey: ['wallets'], queryFn: () => get('/wallets'), enabled: more });
+  const bens = useQuery({ queryKey: ['beneficiaries'], queryFn: () => get('/beneficiaries'), enabled: more });
   const set = (k: string, v: string) => {
     const next = new URLSearchParams(params);
     if (v) next.set(k, v);
@@ -145,6 +147,8 @@ export function TransactionsPage() {
           <div className="filters inset">
             <SelectField label="Type" value={f.type ?? ''} onChange={(e) => set('type', e.target.value)} placeholder="All types" options={Object.entries(TX_TYPE).map(([v, l]) => ({ value: v, label: l }))} />
             <SelectField label="Status" value={f.status ?? ''} onChange={(e) => set('status', e.target.value)} placeholder="All statuses" options={['success', 'pending', 'retrying', 'failed', 'reversed'].map((s) => ({ value: s, label: titleCase(s) }))} />
+            <SelectField label="Wallet" value={f.walletId ?? ''} onChange={(e) => set('walletId', e.target.value)} placeholder="All wallets" options={(wallets.data ?? []).map((w: any) => ({ value: w.id, label: w.name }))} />
+            <SelectField label="Beneficiary" value={f.beneficiaryId ?? ''} onChange={(e) => set('beneficiaryId', e.target.value)} placeholder="All beneficiaries" options={(bens.data ?? []).map((x: any) => ({ value: x.id, label: x.name }))} />
             <TextField label="From" type="date" value={f.from ?? ''} onChange={(e) => set('from', e.target.value)} />
             <TextField label="To" type="date" value={f.to ?? ''} onChange={(e) => set('to', e.target.value)} />
             {filtered && <Button type="button" variant="ghost" onClick={() => { setSearch(''); setParams({}); }}>Clear all</Button>}

@@ -121,3 +121,21 @@ describe('pay cycles', () => {
     expect(nextExpectedDate(31, new Date('2026-12-31T12:00:00Z'), 'Africa/Lagos')).toBe('2026-12-31');
   });
 });
+
+describe('tier limits on external transfers', () => {
+  const r = (id: string, amount: number, priority: number, external: boolean) => ({ id, name: id, method: 'fixed' as const, fixedAmount: amount, percentBp: null, priority, createdAt: '2026-01-01', external });
+
+  it('skips a beneficiary transfer above the per-transfer cap, never part-paying it', () => {
+    const plan = planAllocation(600_000_00, 600_000_00, [r('mum', 150_000_00, 1, true), r('save', 200_000_00, 2, false)], { maxPerTransfer: 100_000_00 });
+    expect(plan.allocations[0]).toMatchObject({ outcome: 'skip', skipReason: 'limit_exceeded', allocated: 0 });
+    expect(plan.allocations[1]).toMatchObject({ outcome: 'allocate', allocated: 200_000_00 });
+    expect(plan.remaining).toBe(400_000_00);
+  });
+
+  it('draws external transfers down from the remaining daily budget; wallets are not limited', () => {
+    const plan = planAllocation(600_000_00, 600_000_00, [r('a', 60_000_00, 1, true), r('b', 50_000_00, 2, true), r('w', 300_000_00, 3, false)], { externalBudget: 100_000_00 });
+    expect(plan.allocations.map((a) => a.outcome)).toEqual(['allocate', 'skip', 'allocate']);
+    expect(plan.allocations[1].skipReason).toBe('limit_exceeded');
+    expect(plan.totalAllocated + plan.remaining).toBe(600_000_00);
+  });
+});

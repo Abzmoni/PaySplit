@@ -234,6 +234,7 @@ export function userRoutes(ctx: Ctx): Router {
       beneficiaryCategories: dest.BENEFICIARY_CATEGORIES,
       passwordRules: auth.PASSWORD_RULES,
       currency: 'NGN',
+      limits: { unverified: { maxPerTransfer: 0, dailyTransferLimit: 0 }, verified: { maxPerTransfer: config.TIER2_MAX_TRANSFER, dailyTransferLimit: config.TIER2_DAILY_TRANSFER_LIMIT } },
       providers: { payments: ctx.payments.name, paymentsSimulated: ctx.payments.simulated, email: ctx.email.name },
       sandbox: true,
     });

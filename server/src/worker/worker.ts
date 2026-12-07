@@ -1,5 +1,6 @@
 import type { Ctx } from '../context.js';
 import { addDays, expectedDateIn, nextExpectedDate, payCycleOf, todayIn, zonedParts } from '../domain/paycycle.js';
+import { captureError } from '../lib/errorTracking.js';
 import { logger } from '../lib/logger.js';
 import { formatMinor } from '../lib/money.js';
 import { backoffMs, enqueue } from '../services/jobs.js';
@@ -59,6 +60,7 @@ export async function drainOnce(ctx: Ctx, limit = 10): Promise<number> {
         new Date(ctx.now().getTime() + backoffMs(job.attempts)),
       ]);
       logger[final ? 'error' : 'warn']({ jobId: job.id, type: job.type, attempts: job.attempts, err: message }, final ? 'job failed permanently' : 'job failed, will retry');
+      if (final) captureError(err, { jobId: job.id, type: job.type, attempts: job.attempts });
     }
   }
   return jobs.length;

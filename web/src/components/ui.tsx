@@ -411,7 +411,7 @@ export function PairBars({ data, colors = ['#1a85dc', '#0b1b2e'], labels }: { da
   );
 }
 
-export const PALETTE = ['#2c9cf0', '#48d8f0', '#0a0a0a', '#0e4a6e', '#1e3a8a', '#7c3aed', '#16a34a', '#f05a28', '#d97706', '#475569'];
+export const PALETTE = ['#238de0', '#48d8f0', '#0a0a0a', '#0e4a6e', '#1e3a8a', '#7c3aed', '#16a34a', '#f05a28', '#d97706', '#475569'];
 
 export function CopyButton({ text, label = 'Copy', variant = 'secondary' }: { text: string; label?: string; variant?: 'secondary' | 'on-dark' | 'ghost' }) {
   const [done, setDone] = useState(false);

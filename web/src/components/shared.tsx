@@ -34,14 +34,14 @@ export function TxTable({ items, empty, showRef = true }: { items: any[]; empty?
   if (!items.length) return <>{empty}</>;
   return (
     <div className="table-wrap">
-      <table className="table">
+      <table className="table tx">
         <thead>
           <tr>
             <th className="chk"><input type="checkbox" aria-label="Select all" /></th>
             {showRef && <th className="hide-sm">Reference</th>}
             <th>Destination / Rule</th>
             <th>Category</th>
-            <th className="hide-sm">Date</th>
+            <th>Date</th>
             <th>Status</th>
             <th>Amount</th>
             <th aria-label="Open" />
@@ -52,12 +52,12 @@ export function TxTable({ items, empty, showRef = true }: { items: any[]; empty?
             <tr key={t.id} className="clickable" onClick={() => nav(`/transactions/${t.id}`)}>
               <td className="chk" onClick={(e) => e.stopPropagation()}><input type="checkbox" aria-label={`Select ${t.description}`} /></td>
               {showRef && <td className="hide-sm nowrap">{t.reference}</td>}
-              <td><div className="row" style={{ gap: 8 }}><TxIcon type={t.type} small /><Link to={`/transactions/${t.id}`} className="truncate" style={{ color: 'var(--text)', maxWidth: 210, display: 'block' }} onClick={(e) => e.stopPropagation()}>{t.description}</Link></div></td>
-              <td><span className="pill">{TX_CATEGORY[t.type] ?? t.type}</span></td>
-              <td className="hide-sm nowrap">{stamp(t.createdAt)}</td>
-              <td><StatusBadge status={t.status} /></td>
-              <td className="nowrap"><TxAmount t={t} /></td>
-              <td className="right"><Icon name="chevron-right" size={16} className="chev" /></td>
+              <td className="c-dest"><div className="row" style={{ gap: 8 }}><TxIcon type={t.type} small /><Link to={`/transactions/${t.id}`} className="truncate" style={{ color: 'var(--text)', maxWidth: 210, display: 'block' }} onClick={(e) => e.stopPropagation()}>{t.description}</Link></div></td>
+              <td className="c-cat"><span className="pill">{TX_CATEGORY[t.type] ?? t.type}</span></td>
+              <td className="c-date nowrap">{stamp(t.createdAt)}</td>
+              <td className="c-status"><StatusBadge status={t.status} /></td>
+              <td className="c-amt nowrap"><TxAmount t={t} /></td>
+              <td className="c-go right"><Icon name="chevron-right" size={16} className="chev" /></td>
             </tr>
           ))}
         </tbody>
@@ -89,6 +89,7 @@ export function TxList({ items, empty }: { items: any[]; empty?: React.ReactNode
 
 export const SKIP_REASON: Record<string, string> = {
   insufficient_funds: 'Skipped: insufficient funds',
+  limit_exceeded: 'Skipped: over your transfer limit',
   zero_amount: 'Skipped: amount rounds to zero',
 };
 

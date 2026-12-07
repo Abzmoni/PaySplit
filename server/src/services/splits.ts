@@ -9,6 +9,19 @@ import { enqueue } from './jobs.js';
 import { accountId, balanceOf, move, SYS } from './ledger.js';
 import { notify } from './notifications.js';
 import { toRuleInput } from './rules.js';
+import { config } from '../lib/config.js';
+
+/** Tier limits for a verified user: per-transfer cap and what's left of the rolling 24-hour allowance. */
+export async function transferLimits(q: Queryable, userId: string, now: Date) {
+  const since = new Date(now.getTime() - 24 * 3600_000);
+  const { rows } = await q.query<{ used: number }>(
+    `SELECT COALESCE(SUM(amount),0)::bigint AS used FROM transactions
+      WHERE user_id = $1 AND type = 'beneficiary_transfer' AND status IN ('success','pending','retrying') AND created_at > $2`,
+    [userId, since],
+  );
+  const used = Number(rows[0].used);
+  return { maxPerTransfer: config.TIER2_MAX_TRANSFER, externalBudget: Math.max(0, config.TIER2_DAILY_TRANSFER_LIMIT - used), dailyLimit: config.TIER2_DAILY_TRANSFER_LIMIT, usedToday: used };
+}
 
 export type Trigger = 'automatic' | 'manual' | 'admin';
 export type ExecutionStatus = 'pending' | 'successful' | 'partially_completed' | 'failed';
@@ -103,7 +116,7 @@ export async function executeSplit(ctx: Ctx, input: { receiptId: string; trigger
 
     const balance = await balanceOf(q, account.ledger_account_id);
     const available = Math.max(0, Math.min(receipt.amount, balance));
-    const plan = planAllocation(receipt.amount, available, rules.map(toRuleInput));
+    const plan = planAllocation(receipt.amount, available, rules.map(toRuleInput), await transferLimits(q, user.id, ctx.now()));
 
     const execRef = reference('SPL');
     const { rows: ex } = await q.query<{ id: string }>(
@@ -203,15 +216,15 @@ export async function refreshExecutionStatus(q: Queryable, executionId: string):
   );
   const ex = upd[0];
   if (ex && status !== 'pending') {
-    const totals = await q.query<{ ok: number; skipped: number; failed: number }>(
+    const totals = await q.query<{ ok: number; skipped: number; limited: number; failed: number }>(
       `SELECT COALESCE(SUM(allocated_amount) FILTER (WHERE status='success'),0)::bigint AS ok,
-              COUNT(*) FILTER (WHERE status='skipped')::int AS skipped, COUNT(*) FILTER (WHERE status='failed')::int AS failed
+              COUNT(*) FILTER (WHERE status='skipped' AND skip_reason IS DISTINCT FROM 'limit_exceeded')::int AS skipped, COUNT(*) FILTER (WHERE skip_reason = 'limit_exceeded')::int AS limited, COUNT(*) FILTER (WHERE status='failed')::int AS failed
          FROM split_allocations WHERE execution_id = $1`,
       [executionId],
     );
     const t = totals.rows[0];
     const title = status === 'successful' ? 'Salary split completed' : status === 'partially_completed' ? 'Salary split partially completed' : 'Salary split failed';
-    const extra = [t.skipped ? `${t.skipped} rule(s) skipped for insufficient funds` : '', t.failed ? `${t.failed} transfer(s) failed` : ''].filter(Boolean).join(', ');
+    const extra = [t.skipped ? `${t.skipped} rule(s) skipped for insufficient funds` : '', t.limited ? `${t.limited} transfer(s) skipped: over your transfer limit` : '', t.failed ? `${t.failed} transfer(s) failed` : ''].filter(Boolean).join(', ');
     await notify(q, {
       userId: ex.user_id,
       type: 'split_executed',
@@ -248,7 +261,7 @@ export async function runNowPreview(ctx: Ctx, userId: string) {
   if (!rules.length) return { eligible: false, reason: 'Activate at least one split rule first.', receipt: null, plan: null };
   const balance = await balanceOf(ctx.db, acct.ledger_account_id);
   const available = Math.max(0, Math.min(receipt.amount, balance));
-  const plan = planAllocation(receipt.amount, available, rules.map(toRuleInput));
+  const plan = planAllocation(receipt.amount, available, rules.map(toRuleInput), await transferLimits(ctx.db, userId, ctx.now()));
   return {
     eligible: available > 0,
     reason: available > 0 ? null : 'Your salary account has no available funds from this payment.',

@@ -38,3 +38,5 @@ services:
         sync: false
       - key: EMAIL_FROM_ADDRESS
         sync: false # a sender verified in Brevo
+      - key: SENTRY_DSN
+        sync: false # optional, Sentry free tier

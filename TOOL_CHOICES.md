@@ -21,6 +21,7 @@ The brief asked for real sandbox integrations on free tools. My test for every c
 | Styling | Hand-written CSS design system | Full control to match the Figma, no runtime cost, easy contrast tuning |
 | PDFs | PDFKit | Receipts and statements generated server-side without a headless browser |
 | Logging | Pino | Structured JSON logs with built-in redaction of personal data |
+| Error tracking | Sentry (free tier, optional) | Alerts on 5xx errors and permanently failed jobs, with personal data stripped |
 | Security headers / limits | Helmet, express-rate-limit | Standard, audited middleware instead of hand-rolled versions |
 | Testing | Vitest + Supertest | Fast, TypeScript-native; drives the real HTTP API end to end |
 | Hosting | Render (free web service) | Deploys from GitHub with a blueprint file, HTTPS, health checks |
@@ -98,6 +99,7 @@ The Figma has a specific look: a dark navy hero, white stat cards and blue prima
 ### PDFKit, Pino, Helmet, express-rate-limit
 - **PDFKit** produces receipts and statements on the server without shipping a headless browser to a 512 MB free instance.
 - **Pino** gives structured logs with a redaction list (passwords, tokens, BVN/NIN, account numbers).
+- **Sentry** is off unless `SENTRY_DSN` is set. It reports only unexpected errors (5xx responses, jobs that failed every retry, startup crashes), and a `beforeSend` hook removes request bodies, cookies, auth headers and user details first.
 - **Helmet** and **express-rate-limit** are standard, maintained middleware for the CSP and headers and for rate limiting auth, KYC and money endpoints.
 
 ### Vitest + Supertest

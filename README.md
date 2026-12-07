@@ -80,7 +80,9 @@ Records and notifications:
 **Platform**
 - Double-entry ledger, enforced by the database.
 - Idempotent transfers and webhooks, a background job queue, and reconciliation against the provider.
+- Tiered transfer limits: unverified users can't send to beneficiaries; verified users have a per-transfer cap and a rolling 24-hour limit (`TIER2_*`). A rule over the limit is skipped and reported, never part-paid.
 - Rate limiting, same-origin checks, encryption of ID and account numbers at rest, WCAG 2.2 AA-minded UI, and an OpenAPI spec.
+- Optional error tracking with Sentry (set `SENTRY_DSN`). Request bodies, cookies and auth headers are stripped before anything is sent.
 
 ## Run it locally
 
@@ -253,4 +255,4 @@ render.yaml             Render blueprint
 - **Dojah's sandbox** returns fixed test identities, so name matching is advisory (`KYC_REQUIRE_NAME_MATCH=false`). Turn it on with production keys.
 - **The simulators keep their state in memory.** After a restart, payments made before the restart can't be looked up, and reconciliation reports these as skipped rather than as mismatches. Real providers don't have this limitation.
 - **The worker runs inside the web process**, which suits a single free instance. At scale it would move to its own process; the queue already supports several workers through `SKIP LOCKED`.
-- **Next steps:** a mobile layout pass beyond the current responsive design, two-factor authentication for admins, and per-user transfer limits.
+- **Next steps:** a mobile layout pass beyond the current responsive design, two-factor authentication for admins, and account closure (FR-25).

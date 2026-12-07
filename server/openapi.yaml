@@ -153,7 +153,7 @@ components:
         availableBefore: { type: integer }
         allocated: { type: integer }
         status: { type: string, enum: [success, pending, failed, skipped] }
-        skipReason: { type: [string, 'null'], enum: [insufficient_funds, zero_amount, null] }
+        skipReason: { type: [string, 'null'], enum: [insufficient_funds, zero_amount, limit_exceeded, null] }
         transactionId: { type: [string, 'null'] }
     Execution:
       type: object
@@ -190,7 +190,7 @@ paths:
   /health:
     get: { tags: [System], security: [], summary: Liveness and dependency check, responses: { '200': { description: OK } } }
   /meta:
-    get: { tags: [System], security: [], summary: Countries, categories, password rules and provider modes, responses: { '200': { description: OK } } }
+    get: { tags: [System], security: [], summary: Countries, categories, password rules, transfer limits by KYC tier and provider modes, responses: { '200': { description: OK } } }
   /webhooks/paystack:
     post:
       tags: [System]

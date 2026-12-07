@@ -40,6 +40,7 @@ export function useMeta() {
     beneficiaryCategories: string[];
     passwordRules: string;
     providers: { payments: string; paymentsSimulated: boolean; email: string };
+    limits: { unverified: { maxPerTransfer: number; dailyTransferLimit: number }; verified: { maxPerTransfer: number; dailyTransferLimit: number } };
   }>({ queryKey: ['meta'], queryFn: () => get('/meta'), staleTime: Infinity });
 }
 

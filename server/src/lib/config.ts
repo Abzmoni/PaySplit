@@ -30,6 +30,11 @@ const schema = z.object({
   BREVO_API_KEY: z.string().optional(),
   EMAIL_FROM_ADDRESS: z.string().email().default('no-reply@paysplit.local'),
   EMAIL_FROM_NAME: z.string().default('PaySplit'),
+  // Tier limits for verified users' external transfers, in kobo. Unverified users can't move money at all.
+  TIER2_MAX_TRANSFER: z.coerce.number().int().positive().default(100_000_000), // ₦1,000,000
+  TIER2_DAILY_TRANSFER_LIMIT: z.coerce.number().int().positive().default(500_000_000), // ₦5,000,000
+  // Error tracking (Sentry free tier). Optional.
+  SENTRY_DSN: z.string().url().optional(),
 });
 
 const parsed = schema.safeParse(process.env);

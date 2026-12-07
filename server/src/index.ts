@@ -2,6 +2,7 @@ import { buildApp } from './app.js';
 import { buildProviders, type Ctx } from './context.js';
 import { createDb } from './db/db.js';
 import { config } from './lib/config.js';
+import { captureError, flushErrors, initErrorTracking } from './lib/errorTracking.js';
 import { logger } from './lib/logger.js';
 import { SimulatedPaymentProvider } from './providers/payments/simulator.js';
 import { ensureAdmin } from './services/auth.js';
@@ -9,6 +10,7 @@ import { handlePaymentEvent } from './services/webhooks.js';
 import { startWorker } from './worker/worker.js';
 
 async function main() {
+  initErrorTracking();
   const db = await createDb({ url: config.DATABASE_URL, pgliteDir: config.PGLITE_DIR });
   const ctx: Ctx = { db, ...buildProviders(), now: () => new Date() };
 
@@ -35,7 +37,9 @@ async function main() {
   process.on('SIGINT', () => shutdown('SIGINT'));
 }
 
-main().catch((err) => {
+main().catch(async (err) => {
   logger.fatal({ err }, 'failed to start');
+  captureError(err);
+  await flushErrors();
   process.exit(1);
 });
