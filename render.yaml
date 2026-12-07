@@ -1,0 +1,40 @@
+# Render Blueprint: one free web service serving the API and the built web app.
+# Secrets marked sync: false are entered in the Render dashboard, never committed.
+services:
+  - type: web
+    name: paysplit
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm run install:all && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "24"
+      - key: APP_URL
+        sync: false # e.g. https://paysplit.onrender.com
+      - key: DATABASE_URL
+        sync: false # Neon connection string (sslmode=require)
+      - key: DATA_ENCRYPTION_KEY
+        sync: false
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: CRON_SECRET
+        generateValue: true
+      - key: PAYSTACK_SECRET_KEY
+        sync: false # sk_test_... only
+      - key: PAYSTACK_DVA_BANK
+        value: test-bank
+      - key: DOJAH_APP_ID
+        sync: false
+      - key: DOJAH_SECRET_KEY
+        sync: false
+      - key: BREVO_API_KEY
+        sync: false
+      - key: EMAIL_FROM_ADDRESS
+        sync: false # a sender verified in Brevo

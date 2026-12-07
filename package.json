@@ -1,0 +1,18 @@
+{
+  "name": "paysplit",
+  "private": true,
+  "description": "Automatic salary splitting: rules, ledger, Paystack and Dojah sandbox integrations",
+  "scripts": {
+    "install:all": "npm ci --prefix server --include=dev && npm ci --prefix web --include=dev",
+    "build": "npm run build --prefix web && npm run build --prefix server",
+    "start": "npm start --prefix server",
+    "dev": "npm run dev --prefix server",
+    "dev:web": "npm run dev --prefix web",
+    "test": "npm test --prefix server",
+    "typecheck": "npm run typecheck --prefix server && npm run typecheck --prefix web",
+    "seed": "npm run seed --prefix server"
+  },
+  "engines": {
+    "node": ">=22.12"
+  }
+}

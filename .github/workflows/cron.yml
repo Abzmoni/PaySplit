@@ -1,0 +1,22 @@
+# Render's free tier sleeps when idle, which would pause the in-process worker.
+# This pings the cron endpoint every 15 minutes: it wakes the service, runs the
+# period-deduplicated schedulers (payday reminders, reconciliation, summaries)
+# and drains the job queue. Set repository secrets APP_URL and CRON_SECRET.
+name: Scheduled work
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    if: ${{ vars.CRON_ENABLED == 'true' }}
+    steps:
+      - name: Trigger scheduled work
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          curl --fail --silent --show-error --max-time 90 --retry 3 --retry-delay 20 \
+            -X POST -H "Authorization: Bearer $CRON_SECRET" "$APP_URL/api/internal/cron"
