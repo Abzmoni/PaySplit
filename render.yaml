@@ -5,7 +5,7 @@ services:
     name: paysplit
     runtime: node
     plan: free
-    region: frankfurt
+    region: virginia # same AWS region as the Neon database (us-east-1)
     buildCommand: npm run install:all && npm run build
     startCommand: npm start
     healthCheckPath: /api/health
