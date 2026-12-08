@@ -28,6 +28,17 @@ The brief asked for real sandbox integrations on free tools. My test for every c
 | Scheduling | GitHub Actions cron | Free scheduler that wakes the sleeping free instance |
 | CI | GitHub Actions | Typecheck, tests and build on every push, free for public repos |
 
+## Sandboxes and platforms
+| Platform | Used for | Status on the live demo |
+|---|---|---|
+| **Paystack test mode** | Salary virtual accounts, account-name lookup, transfers, signed webhooks | Live, real test-mode API (`sk_test_` key) |
+| **Brevo** (free tier) | Verification, receipts, failed-transfer and summary emails | Live, real API |
+| **Dojah sandbox** | BVN/NIN lookup, selfie liveness and face match | Adapter built and tested; the live demo uses the built-in simulator (see below) |
+| **Neon** (free tier) | Production PostgreSQL, AWS us-east-1 | Live |
+| **Render** (free web service) | Hosts the API and serves the built web app, region Virginia, next to Neon | Live at https://paysplit-vjvc.onrender.com |
+| **GitHub** | Public repository; GitHub Actions for CI and the 15-minute cron | Live |
+| **Sentry** (free tier) | Error tracking for 5xx errors and failed jobs | Optional, off until `SENTRY_DSN` is set |
+
 ## Why each one
 
 ### TypeScript everywhere, in strict mode
@@ -65,7 +76,9 @@ The test mode is free and close to production. The adapter refuses `sk_live_` ke
 ### Dojah sandbox (KYC)
 The Nigerian path needs BVN or NIN verification **plus** liveness. Dojah offers both lookups, selfie liveness and face matching against the ID photo behind one API, with a free sandbox. KYC sits behind a region router, so adding Ghana or Kenya means adding an adapter, not changing the flow.
 
-*Considered:* Smile ID, which is strong across Africa but needs a heavier SDK and sandbox setup. Prembly/IdentityPass is similar in scope; Dojah's sandbox was the quickest to self-serve.
+*Considered:* Smile ID, which is strong across Africa but needs a heavier SDK and sandbox setup. Prembly/IdentityPass is similar in scope.
+
+**What happened in practice:** by deployment, Dojah's sign-up no longer accepted personal email addresses, and it now arranges sandbox access through an onboarding call. So the live demo runs identity checks on the built-in KYC simulator. It follows the same flow and statuses, with test BVN `22222222222` or NIN `70123456789`. The Dojah adapter is complete: setting `DOJAH_APP_ID` and `DOJAH_SECRET_KEY` in Render switches it on, with no code change.
 
 ### Brevo (email)
 Brevo's free tier allows 300 emails a day through a plain HTTP API, which is enough for verification, receipts and alerts. Templates live in code, so emails are reviewed and versioned with everything else.
@@ -106,7 +119,7 @@ The Figma has a specific look: a dark navy hero, white stat cards and blue prima
 Vitest runs TypeScript directly and fast. Supertest drives the real Express app, so tests cover middleware, auth, idempotency and SQL constraints, not mocks of them. A property test runs the allocation engine over 2,000 random rule sets and checks its invariants: it never over-allocates, it never part-pays a rule, and it respects priority order.
 
 ### Render + GitHub Actions
-Render's free web service deploys straight from GitHub using a checked-in `render.yaml`, with HTTPS and health checks included. Its catch is that it **sleeps when idle**, which would pause background work. A free **GitHub Actions** cron pings a secret-protected endpoint every 15 minutes to wake the service and run due work. Because every scheduled job is deduplicated per period, extra or late pings are harmless. Paystack retries webhooks, so a sleeping instance never loses a payment. The same Actions setup runs CI.
+Render's free web service deploys straight from GitHub using a checked-in `render.yaml`, with HTTPS and health checks included. It runs in Render's Virginia region, the same AWS region as the Neon database, so each query avoids a transatlantic round trip. Its catch is that it **sleeps when idle**, which would pause background work. A free **GitHub Actions** cron pings a secret-protected endpoint every 15 minutes to wake the service and run due work. Because every scheduled job is deduplicated per period, extra or late pings are harmless. Paystack retries webhooks, so a sleeping instance never loses a payment. The same Actions setup runs CI.
 
 *Considered:* Fly.io and Railway, which no longer have dependable free tiers. Vercel and Netlify suit the frontend but not a long-running worker plus webhooks.
 
