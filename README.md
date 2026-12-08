@@ -213,7 +213,7 @@ Identity checks go through a region router (`kycFor(country)`), so adding anothe
 ## Testing
 
 ```bash
-npm test           # 24 tests: unit, property and end-to-end API flows (in-memory Postgres)
+npm test           # 26 tests: unit, property and end-to-end API flows (in-memory Postgres)
 npm run typecheck  # server and web
 ```
 
