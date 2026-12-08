@@ -252,6 +252,7 @@ render.yaml             Render blueprint
 
 ## Limitations and next steps
 - **Identity checks** are implemented for Nigeria only. Other countries are routed but report "not supported yet".
+- **The live demo runs identity checks on the built-in simulator.** Dojah's sign-up now asks for a business email and an onboarding call before it issues sandbox keys. The Dojah adapter is complete: set `DOJAH_APP_ID` and `DOJAH_SECRET_KEY` and restart, with no code change. Payments (Paystack test mode) and email (Brevo) are real on the live demo.
 - **Dojah's sandbox** returns fixed test identities, so name matching is advisory (`KYC_REQUIRE_NAME_MATCH=false`). Turn it on with production keys.
 - **The simulators keep their state in memory.** After a restart, payments made before the restart can't be looked up, and reconciliation reports these as skipped rather than as mismatches. Real providers don't have this limitation.
 - **The worker runs inside the web process**, which suits a single free instance. At scale it would move to its own process; the queue already supports several workers through `SKIP LOCKED`.
