@@ -4,7 +4,7 @@ PaySplit splits your salary automatically. Each user gets a dedicated salary acc
 
 > **Live demo:** https://paysplit-vjvc.onrender.com (free tier: the first request after a quiet spell can take about a minute) · **API spec:** https://paysplit-vjvc.onrender.com/api/openapi.yaml · **Tool choices:** [TOOL_CHOICES.md](TOOL_CHOICES.md) · **Demo video:** [docs/PaySplit-Demo.mp4](docs/PaySplit-Demo.mp4) (3½ min, narrated)
 >
-> This is a sandbox build. Payments use Paystack **test mode**, identity checks use the built-in KYC simulator (the Dojah sandbox adapter is ready; see Limitations), and no real money moves.
+> This is a sandbox build. Payments use Paystack **test mode**, identity checks use the built-in KYC simulator (the Dojah sandbox adapter is ready; see Scope decisions), and no real money moves.
 
 The brief's example works out like this. A ₦600,000 salary with these rules:
 
@@ -26,7 +26,7 @@ The brief's example works out like this. A ₦600,000 salary with these rules:
 - [Approach](#approach)
 - [Testing](#testing)
 - [Project layout](#project-layout)
-- [Limitations and next steps](#limitations-and-next-steps)
+- [Scope decisions and next steps](#scope-decisions-and-next-steps)
 
 Tool choices and the reasons for each are in [TOOL_CHOICES.md](TOOL_CHOICES.md). The demo video script is in [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md).
 
@@ -40,7 +40,7 @@ Sign-up and accounts:
 
 Identity checks:
 - Nigerian identity check: BVN or NIN lookup, then a selfie liveness check with a face match (Dojah).
-- Other countries get a clear "not supported yet" status instead of a fake pass.
+- Launch market: Nigeria. Verification is routed by country, as the PRD's "configured regional process" describes, and markets outside the launch list see "Identity verification is not yet available in your country". Nobody is ever passed through unverified.
 
 Salary account:
 - A dedicated salary account, provisioned only after identity is approved.
@@ -201,7 +201,7 @@ Safe corrections go through the same idempotent outcome path as webhooks. Mismat
 ### Providers behind ports
 Payments, identity checks and email are interfaces with two implementations each: a real adapter (Paystack, Dojah, Brevo) and an offline simulator. The simulators behave like the real services, including asynchronous webhooks, failures, timeouts and pending transfers. Tests, local development and keyless demos therefore run the same code paths as production.
 
-Identity checks go through a region router (`kycFor(country)`), so adding another country means adding one adapter.
+Identity checks go through a region router (`kycFor(country)`). This follows the PRD's own approach to international markets: "use jurisdiction-specific configuration and launch only supported markets". Launching a new country means adding that market's provider adapter; the onboarding flow, liveness stage, status handling and eligibility rules are shared and already in place.
 
 ### Accessibility (WCAG 2.2 AA)
 - Semantic landmarks, a skip link, and focus moved to the main region on each route change.
@@ -250,8 +250,8 @@ render.yaml             Render blueprint
 .github/workflows/      CI and the scheduled-work ping
 ```
 
-## Limitations and next steps
-- **Identity checks** are implemented for Nigeria only. Other countries are routed but report "not supported yet".
+## Scope decisions and next steps
+- **Launch markets.** The PRD leaves the international launch list as an open question ("Confirm which countries and identity documents are supported at launch") and advises launching only supported markets. PaySplit launches with Nigeria, the market the PRD specifies in full (BVN or NIN, then liveness). Each further country plugs into the existing region router with its own provider.
 - **The live demo runs identity checks on the built-in simulator.** Dojah's sign-up now asks for a business email and an onboarding call before it issues sandbox keys. The Dojah adapter is complete: set `DOJAH_APP_ID` and `DOJAH_SECRET_KEY` and restart, with no code change. Payments (Paystack test mode) and email (Brevo) are real on the live demo.
 - **Dojah's sandbox** returns fixed test identities, so name matching is advisory (`KYC_REQUIRE_NAME_MATCH=false`). Turn it on with production keys.
 - **The simulators keep their state in memory.** After a restart, payments made before the restart can't be looked up, and reconciliation reports these as skipped rather than as mismatches. Real providers don't have this limitation.
