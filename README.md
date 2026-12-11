@@ -2,9 +2,9 @@
 
 PaySplit splits your salary automatically. Each user gets a dedicated salary account (a Paystack virtual account). When salary lands there, the user's rules run in priority order: some money moves into savings wallets, some is sent to family or a landlord, and whatever is left stays in the salary account. Every naira is recorded in a double-entry ledger.
 
-> **Live demo:** https://paysplit-vjvc.onrender.com (free tier: the first request after a quiet spell can take about a minute) · **API spec:** https://paysplit-vjvc.onrender.com/api/openapi.yaml · **Tool choices:** [TOOL_CHOICES.md](TOOL_CHOICES.md) · **Demo video:** _add link_
+> **Live demo:** https://paysplit-vjvc.onrender.com (free tier: the first request after a quiet spell can take about a minute) · **API spec:** https://paysplit-vjvc.onrender.com/api/openapi.yaml · **Tool choices:** [TOOL_CHOICES.md](TOOL_CHOICES.md) · **Demo video:** [docs/PaySplit-Demo.mp4](docs/PaySplit-Demo.mp4) (3½ min, narrated)
 >
-> This is a sandbox build. Payments use Paystack **test mode**, identity checks use the Dojah **sandbox**, and no real money moves.
+> This is a sandbox build. Payments use Paystack **test mode**, identity checks use the built-in KYC simulator (the Dojah sandbox adapter is ready; see Limitations), and no real money moves.
 
 The brief's example works out like this. A ₦600,000 salary with these rules:
 
